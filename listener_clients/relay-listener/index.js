@@ -304,7 +304,7 @@ function getBusTypeById(busId) {
 	//gets the bus type (preview/program) by the bus id
 	let bus = bus_options.find(({ id }) => id === busId)
 
-	return bus.type
+	return bus ? bus.type : null //unknown bus ids must not throw out of the tally loop
 }
 
 function getRelayGroupById(deviceId) {
@@ -320,35 +320,44 @@ function getRelayGroupById(deviceId) {
 }
 
 function ProcessTallyData(states) {
-	if (bus_options.length > 0) {
-		let powered_relays = []
-		let deviceId
-		states.forEach((device_state) => {
-			deviceId = device_state.deviceId
-			if (device_state.sources.length > 0) {
-				logger(device_state.deviceId + ' ' + getBusTypeById(device_state.busId), 'debug')
-				let relay_group = getRelayGroupById(device_state.deviceId)
-				if (typeof relay_group !== 'undefined' && device_state.deviceId === relay_group.deviceId) {
-					relay_group.relays.forEach((currentRelay) => {
-						if (currentRelay.busType === getBusTypeById(device_state.busId)) {
-							logger('Relay ' + currentRelay.relaySerial + ':' + currentRelay.relayNumber + ' is on', 'debug')
-							relaySetState(currentRelay.relaySerial, currentRelay.relayNumber, true)
-							powered_relays.push(currentRelay.relayNumber)
-						}
-					})
+	if (bus_options.length === 0) return
+
+	//Work out the wanted state of every configured relay, then apply it. Keyed by serial and number
+	//so two boards that both have a relay 3 cannot be confused for each other.
+	let wanted = new Map()
+
+	for (let relay_group of relay_groups) {
+		for (let currentRelay of relay_group.relays) {
+			wanted.set(`${currentRelay.relaySerial}:${currentRelay.relayNumber}`, false)
+		}
+	}
+
+	states.forEach((device_state) => {
+		if (!device_state.sources || device_state.sources.length === 0) return
+
+		let busType = getBusTypeById(device_state.busId)
+		if (!busType) return //a bus the server has not told us about yet
+
+		//every group pointed at this device, not just the first one found
+		for (let relay_group of relay_groups) {
+			if (relay_group.deviceId !== device_state.deviceId) continue
+
+			for (let currentRelay of relay_group.relays) {
+				if (currentRelay.busType === busType) {
+					logger(`Relay ${currentRelay.relaySerial}:${currentRelay.relayNumber} is on`, 'debug')
+					wanted.set(`${currentRelay.relaySerial}:${currentRelay.relayNumber}`, true)
 				}
 			}
-		})
-		relay_groups.forEach(function (relay_group) {
-			if (relay_group.deviceId === deviceId) {
-				relay_group.relays.forEach(function (currentRelay) {
-					if (!powered_relays.includes(currentRelay.relayNumber)) {
-						logger('Relay ' + currentRelay.relaySerial + ':' + currentRelay.relayNumber + ' is off', 'debug')
-						relaySetState(currentRelay.relaySerial, currentRelay.relayNumber, false)
-					}
-				})
-			}
-		})
+		}
+	})
+
+	for (let [key, on] of wanted) {
+		let separator = key.lastIndexOf(':')
+		let relaySerial = key.slice(0, separator)
+		let relayNumber = Number(key.slice(separator + 1))
+
+		if (!on) logger(`Relay ${relaySerial}:${relayNumber} is off`, 'debug')
+		relaySetState(relaySerial, relayNumber, on)
 	}
 }
 
