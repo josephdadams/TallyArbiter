@@ -127,6 +127,36 @@ On `systemctl stop` or `systemctl restart`, the listener turns off the relays it
 
 Upon startup, the program will enumerate through the `config_relays.json` file and attempt to connect to the specified Tally Arbiter server.
 
+# Web interface
+
+The listener serves a small web page so a headless Pi can be checked and configured from a browser instead of an SSH session. With the listener running, open:
+
+```
+http://<the-pi>:5555
+```
+
+It shows every detected board and the live state of each relay, read back from the board itself, so what you see is the hardware's own report rather than what the listener believes it set. Tally changes appear as they arrive. Clicking a relay pulses it for 1.5 seconds and reports whether the board confirmed the switch, which is the same check `npm run test-relays` performs. Relay groups and the server address can be edited and saved from the page; saving rewrites `config_relays.json` and re-registers with Tally Arbiter without a restart, though a change of server address needs one.
+
+Configure it in `config_relays.json`:
+
+```javascript
+"web_ui": {
+	"enabled": true,
+	"port": 5555,
+	"bind": "0.0.0.0"
+}
+```
+
+- `enabled`: set to `false` to turn the web interface off entirely. Defaults to on.
+- `port`: defaults to `5555`.
+- `bind`: defaults to `0.0.0.0`, so the page is reachable from other machines on the network. Set it to `127.0.0.1` to allow only local connections.
+
+**There is no password on this page.** Anyone who can reach the port can switch your relays and change the configuration, so treat it like the rest of a production network: keep it on a trusted VLAN, or set `bind` to `127.0.0.1` and reach it through an SSH tunnel:
+
+```bash
+ssh -L 5555:localhost:5555 technician@the-pi
+```
+
 # Checking the relays
 
 If you are not standing next to the hardware, you cannot hear the relays click -- so the diagnostics read each relay's state back off the board's own state register instead of assuming a write worked:
