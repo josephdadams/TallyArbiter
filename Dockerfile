@@ -39,6 +39,16 @@ ARG APP_VERSION
 ENV APP_VERSION=$APP_VERSION
 ENV NODE_ENV=production
 
+# Tally Arbiter resolves its data folder from APPDATA (see
+# src/_helpers/appDataFolder.ts) and falls back to $HOME/.local/share on Linux.
+# Inside a container that fallback lands in the container's own writable layer,
+# so config.json, logs, TallyData and ErrorReports are all discarded whenever
+# the container is recreated -- which is what pulling a new image does. Pointing
+# APPDATA at a fixed path makes the image persist correctly for anyone who
+# mounts a volume there, no matter which user the container runs as. An explicit
+# --env APPDATA=... still overrides this.
+ENV APPDATA=/app/config
+
 WORKDIR /app
 
 RUN apk add --no-cache wget
