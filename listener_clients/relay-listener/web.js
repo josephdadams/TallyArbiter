@@ -11,6 +11,12 @@ const http = require('node:http')
 
 const DEFAULT_WEB_PORT = 5555
 
+// The Tally Arbiter wordmark, inlined as a data URI. The listener serves one file and has no
+// static assets of its own; fetching it from the Tally Arbiter server instead would make the
+// page depend on a server that may be exactly what is unreachable when someone opens it.
+const LOGO_DATA_URI =
+	'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAb8AAAB1CAYAAADeF+8UAAAUa0lEQVR4nO3dDfhWZX0H8O8/QEAKUSeCLykohKAOWTLTxJe0SAFlrqmbSmW55dwWWaFbSs61QteWWWnXAAtHSuh8r1lraZiimC8TpMBM1IQxURElEOHsuuv773p6dp7nuX/3Oec59/Oc7+e6nouX/3nO+//87nO//G6IiIiIiIiIiIiIiIiISEfrabTzSZI8BOAQANt1iaUD9QNwJYDP6OKJVE9PT8Pw9mt9m/xsOIABumekgw3RxRORNG9pclY26oxJh9usCygiaZoFPxERka6k4CfdbIeuroikUfCTbrZJV1dE0jTr8CLS6c4GcDCAPrqSIpXh4toGAB9tdsDNhjosBzBO94uIiHSanhZjHVTtKSIi3WZ9q+NR8BMRkcpR8BMRkcpR8BMRkcrJs7eny6axhLlA1btO8rQVwDAAE3VWRSQPeQa/NQAm66pIQVzP4+U6uSKShzyrPfW2J0XaRWdXRPKSZ/BrPn+ESDZKyCAiuVGHFxERqRwFPxERqRwFPxERqRwFPxERqRwFPxERqRz1oCvHQABXAxjkMeGqG0KyCsClTZY5F8CJTDDQTA8/s7lOER+v8P7znRz4MN6TItFS8CtHf+PDYX2L4DeNH1/zFPzE4GUW1nxNVPCT2KnasxyuBP2qYcu/aPHztcaj2BzDSZCO0Y8fX/vp0krsFPxERKRyFPxERKRyFPxERKRy1OFFRLqJa09/w7Ng75bdSS8B1aTgJyLd5E4A5xmC3xwAM3QHVI+Cn4h0Ezcs438Mx/Oirn41lRH89gDwKcPyKwB8s8D9EZHuMcB4JDt7LLMSwCLPdW/hmNsJuqfiVkbwG24Mfo8p+IlIie4DcJlh8zsp+MWvjIbercblnyloP0REfAw2nqVddVbjp15OIiJSOQp+IiJSOQp+IiJSOQp+IiJSOQp+ItJNXjMey0Zd/WrSIHcR6SYjARzFZ1tPk+NKALwJ4CBd/WpS8BORbnIcx+WJNKVqTxERqRwFPxERqZwygt/rxuXfLGg/RER89DOeJevyUoIy2vwGGpfvU8A+DAIwCsAhzDW6P4A9+f+DONUJWDhwwfdVABsAPAXgFwAeBfDTAvarLAM5B9r2CPZlAJMDx8Ttz895zZ8H8ALvh5dSzpnL67g7gLcDGAbgMADj+P9lcr0a7wDwo5pZD/oDOBTARAAntuggkocnADwAYDmANTXr24Pn6AgA74rs2iMgmBX1XHU9WR/i82cVgHV12xwB4EAA7+QnFut47/2Ys26Az9nf5/WeVMZ+tiP4HQPgOvau2uaZRb3We/nQqe295YLSxwD8h2E94wG8H8DxPOl72A/ld7hM77cz6fbKjOsq2z4A7jEEHXcdPszvtHIBgAtrChSt1usekKdEcE5+AuB7DBaP1T1orPYCcDSA0wB8IOD79wL4uGH5mQDOqfn3pQCuBvBKyrKL+edIfu+C8MP8rdpr7X7vrwWwAMBSj++O5b11fkBBGbxmswzL/23KNXEzOHyh5t9p562ZSwBcVfdz97y5K/Ct8PsA5vPPDZ7fcQX6UwF8hAWLUO7++EfDd78K4Ej+3dXyXQxgLoBfpSx7A/90ScA/DeD0DPuZnyRJlic2q5IkQcpnunE9vs5qsL3aT78kSS5IkuShgvah19wkSXbx2J/ez+AkSTYa1r+0xfquNe7vkXXf70mSZG3AMfsc6zLjeq9qsJ5JxvWEeClJkjlJkkwwXEvr59AkSW427tsNxm1cxO+tDziW45Ik+Vnd9p/j75LvOs7k9+5JkmR04HnaN0mSbwVcw3nG7cxJWcfnC7r2W4zH4p5bJ+Sw3RlJkjwfcC4Tnh/Ltm7i9x5JkuTtxu+ewXstDy3ndGxHm19RVVhpJYla7wawniXewwvah17nsipnbMHbKUpinLLFmeyxzGBWq1n8U0nnYB6AffnW8EiB2/lvvgH+leE71tqSI/jnhIBj+aFxyrE0BwBYAuBYVs+FeA7AnxrPE1idZvG2lGXT/i+r4cZq5c+xOvo/c9i2q516B4AbA75rPRdH8E3ZPXOfNX73xpQ35sJ0c29P1y4zpI3bc1WHy9jW04kWslra194e7QpHGdu6HuRDrwx7BnTGyuIrrJIqgnv4fJDtkyEuzrhPNzLw5XWepue0rk4xA8Bnct5Xd2+fCeAfCjwHrg35STYvhfQf6Mfq7rbo5uD3tLGdJA+uhP7dNm8zL5sA3Gpc19QWPz/OuL6F+R+Wtykex5O3eWxfypN7u/hEhgmgz6t5cwz1lGcbry93X36oTdekbB9i+2hRLuFbZRFc58Q/82zbTTOHnXbaotvH+X3Z0ECcF1f1eXabt5mXrxvXM63Fz483ri+kWiZPXyphmx8OmOC5mYS9UEMMbGe1k9E32HGmm13N4yyae6u8vYBtbAbwv4Hf3Y8drtqm24NfYqzCcRduNYCf8bPG4ztpLL3NYvIDY6/G8az+TPN7bHPytSTDL05eRhp6nLlhDGMA/CF7t7n2mdEB+7E5gqDf65851CRWrof32oj3LwtXRf3Xxu8fyKaF8QG9SE8L6MVapHnt3mA7gl//gtbr+0v6rw1+Ydayymkmh2OMYvfg0Xyojan5t7X+fRxvzE4037jPjaoKjzU28BdZ1WPxxQbLTuKQgTs59OYZDnFZyvFLD7LAtCqgk0beVZ8h3P36FxHsRysfa8M2NhWwzrUsjDdiaeuawGFGq5nH9FGOP/6sYR1vsoo7Bu/hp63aMc7vlbpeP3057smXKxm/mLKspWrHjSG5nn+/iX+/27O6aTXryF3JarZhm0ex7aPTzOfYJ18nN6iOsnZ4uCWS87Q32y0WsqfqOexwMdLz+6NY3e4GxX/H8zvL+DAqM9H8dW3YxoHsAbyR5yfEbSxghLxl+xrB3pED2I61wVgL5Dq/Da3p9LGNvT0bvWw8xUHgPlxP2odTCpZ78/l0mGGc7GIW4Mqe2cJa4M5FO37Z7mF9bq/RLCH7+l4Ovb0WcR9u5yDqEHONwe8dGfe5LD9nFomJnts/gR19Ntf9v6Wzy90ltM02czmA92Vsu51uCH4v8uF6QLbdDnYShwYVoS9rTs6o+514ku1bVwZs84sB7dMWp9dVf99qfAZdxrZcX9cYlv1mixqVaXyL/Jrn+ua0qZ2xkZll9ZAvo82v/iHZSh65Pbfx7S008A0wlPx7DQ/cVgwsHQsGMAtPrX2NYx7/LbLjH5FDpyVr+2WWDDLNnMK32PuYKWZBSkaTotpb9uL419kphUF3f1wB4P6AdsbFkaTia6RZ9Waaf/dcbixrlFqZbWhyWFTgWOwZvFb3sz/BNSxU9tqV90ApyqhmsQ5Cbcc+jmLpYxzHe+3PaoshvEBvZXWNRSfPlbiIAdB3jN6UumESll6e2wrqeVakNRyPuJJ5MnvzfW5idfyWgI4ZRcwovpADxeudzfRtM9iWOayAbfcw2LZq+34Xa3cs+R1fZto561CaUNbeuG8Yll3F9mMff+653FAOMn/IY9ktTBN5qmGfW3kLa3NOqFvueLYru0QKH2XbeGnPyapOZjuevzhHsY7c+lbnI+aSaSub2Taa9uBMc3Ld/1na++5i4vCYPcrq+6X8++rI9xesamx2/f6Ab2V5jserNcvQ6etoVotaer3e28bgV6SHDeu+GcDjLd7Uevhcf8Gw3rtzDn4LUgJfreMY9EsdbVCl4LcXB5B+gImtpblrDcFvGEuay/hvy0Mplm7+9Z5mW8htTElWtDxnVNiF7ZY+inoA/Y1x+ZnGe2G5cf2xshSkfsRP3n6S4/rGsMNYK6UPs6tC8BvCrAbnRz6GKTZLWLW3r+d+ncLgN6aug1MzrwdklSnas+ywcF1A200s3l/yfhwcUJU6kWND03p2p/GtKozd+gj2bxVzJYfMolHvj/PdteJ0+yD3U9mz9BMKfEEs3d+n8M8jWyxX666cs5tkdQ07Zszv4MCHgGTieQsdhmBpfgjNYhObItp6rTZmyANbr2N6uXdz8DufY8eGRrAvncoy/qa3KvkQw3fKzOVZ73x+YptIN4S1U1ks27e8eRTVVtluls4xRWo5BZCnXSM/37/VCdWeISXwP+GkillsYKPxOpYyd/GcxqebrGH159Gex3SGYcDsJr75xWCWcaxVvbext/AI3ie7sSPDAyUdm2V2jiKEdmCyvAUVPet8u5RdUOmVV2rBojJ65a4bg9+uGTpRfJ/d7l2qqhV1YxKH5lg66iTXGoLfZYYZ8m+JpEfs/YFjjYaxYX8y003tVvfzuSUGv7KtDNj+VnYy8tXO6cqsLM/V+vummRkcjpXn703CwtJhOa2vY3q5d0Lws9wcMA7w7LWSY2iWNFnGt+NHt7mZg6B92kwtbT2x5PIMmT/sEqaAa3ZOYspY026r2HHIkrnjPuMb4z4RH78lAFiO47QSpt3qWmW0+VkD03jDsv0C5v16miX3ZoEPXVTNYrW1gMTLbpDyfxW/6y09zo+FG0Lw9x6FgU7uMJOHfzGuwzqDfzvzUVrfZizz2VmOo8w0ZF2nE4LfEGbT9/HOgEwsF3t2cujkQetZZWkPS/PtSILD3cbl9zLM8FHVwlKvL/EN0McdzDJi4ZPmKy/WdqwbDb0nDzfcK3d0QEKIjlFG8NsY8OBzbUmfZ7XaEFaF7pEyh9WogP3xHSwbw3icsjzIKVPyEksvT+vMApZZpq3V9d3oGI9zfG9AdpF+ARMlZ2HtwbiVwdkVrl7j825rgzzFuxuGB23LYRqiFRyLl+fvc0cqI/itM6be6XVRzQSzz/DP+nyAIT2N/shjmUEB1TjdJq/kx+s8qpjbxTpW7HEOzG9lDeeRrLp1HPB+Rd20ZmBmk1lMhWcdtjCFPWzbJWS2jWfZGWp/fn8k3/J+lbLsWYb1LgqoIgaHVFzBIUmuHb9jBqMXpYzgtyNjaqLBvPEHpowLCpkB4nLO2ZbGzZH1cQbd+kz4VZPXfG83RHTerN3MX2P2lEa9fp9nDcXYmlRvVbeFQW4EA+F7eH5GZ8joP7PN53Q/BrEQG/iW5Qr8jzUI9DOMBfdPsW/Dky2W28r2x0tZKzarpvnmkYgmsy1FWb09v1s3tUWo+vFMoSmP3BxZF/KB9TqrrHpLavVVq1X1AjupZK1uiimXZ0iJfgkf3NP4/e0cI/VTDm2IZdBybHawym1Fxv2aYBh6k6f35TCH4NAG7XsD2YPYtz0Z7PzyDVYtj+dLwQ6+ALgZRX7J4NhsdhFXO3GEce7BrlFW8FvABvG8LWVJMySV2aERpIWK3dczBr9nPKdZaZfJhs5UtV6NcA7Cqihl1m8OiSlyAt2/YzCyzBgPtpnem2G757KjYOWefWWlN3Nd3b9cwHpdffr1BaxXfuMWVv2F+nZk5/HwDHkopf0uLHFGlkNbTNOThzvbcyj/z5FtmrkkKmXm9vxkjil1as0uYJ3yG66a+VsZzkWMb0tZ0+BJexwT2NEjTwsKHsJycEkTO78emJWno5UZ/Lax8Ttvro77I519WaIW2ovRdRp6IsIDO8EwQ7b4sWR28eFSb/0ggnM/HMB3Ct7GVI7na1dfgwPYln96m7YXjbJndXiC42F85/DyNc/YeOxjWV2uz6pyCZufCjj2vLPE5Mkyca+Pg2qmeKqis3KswpvGduI+kZzHyXw7y2Puu0amcFiNZXqwEJ/kG183zIhvFsOURvczWWtI6p6dmvzscxzC8EqGfQPHKk3lZK07G77XbBxSjzETTatBttYxT1lLlTcHfCem6YvSuP2bk8PvxJks1FnHUTXLMmSdZilLu2ya7caZIlyX/pM5a4fvxMb13sqxtbcZO+aljaNrxmfcZr2pDBrWAtN6Q4IPV4D6MTvZ5Nku3Y81Y64n6JUezwLr+Ylpfs6mYklsvZ7jVr7AIHMsq0525/iX+tRiPXxItbow1zPLwqcBfJDr8/Ucq/iuYu++MQyk2z1u4H4tuhjv4NifIR5p0/p6DOFYy8w5rR5Qvect6xvsfRwz5GuFIdVVmdx9Mp1tS4vZMcuHews4CcBf1pSiN3FsmE8wTVpkhNnNsK4dHJ+ap/58AG/zaPPaURPwTmJ199c4y0WrcWlg1eI5HF9rnQ0ezPxkOVfDA7YBHuNCDlG4i1mQVvN3642U7Secqd5auDqPHzc+9iYA9wQkZ3CF9nezQDLdmKR/uPE+jnm2jd/R8EZOkmQ538h8rS6g59wAvt2lDQztDX6+OTddSfJEVrMexIva++a4hVWvL7G6YRm7D9euu0/Nm1+r4NeXJdBGpaAerquPR3aLPvxlalai7c8HsM8gf+t5SzPOmKjgYhZsspiUsUu3lSvw/JBVbsv57zdr3toH8z46iPumSZNbe4DDkR5looBNvG93Zy/OiTyXHTMnXAk2cYD64yxQPs//633WDOJnX7bnjeW59Z1qrFus7+np2bPZscQe/CROe7I62Nf+AeOX6rU7+IlI52oZ/GJo85POY+ml+3AOgU9EJFcKfmI1yZjpQplQRCQ6nTCTu5Rj55pUZls54/R7AZxh3JubdP1EJDYKftLIPhxsm8USJtgVEYmKqj2lkTxmrs+SCk1EpDAKftKIdbb9NIt1dkUkRgp+UpRbOZGniEh0FPykKBfpzIpIrBT8pAhXMa2ViEiUFPwkb0uZl1FEJFoKfpKnOzkIXkQkagp+0kiz6aLqPcJZOaYap74RESmFBrlLIy7r/qX8Wf2whz6cumU9A1+MM7SLiDSk4CeNuLnsLtfZEZFupGpPERGpHAU/6RR5ZJwREfm1PIPfGzqlUqDndHJFJC95tvm5afPn68pIQYbpxIpIXvIMfoPZ3V1ERCRqavMTEZHKUfATEZHKUfATEZHKUfATEZFuM7TV8SjDi3SzXwJYoyssUjkvtzpgBT/pZnMBfFZXWETqqdpTull/XV0RSaPgJ92sj66uiKRR8BMRkcppFvwG6naQDmeZkFdEKqRZ8NuhG0E6nGaCEBERERERERERERERERER6TYA/g/TUFOguwwKDgAAAABJRU5ErkJggg=='
+
 function sendJson(res, status, body) {
 	const payload = JSON.stringify(body)
 	res.writeHead(status, {
@@ -188,6 +194,11 @@ function renderPage() {
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
   .dot.up { background: var(--preview); } .dot.down { background: var(--on); }
   .muted { color: var(--dim); } .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .logo { height: 24px; width: auto; display: block; flex: none; }
+  a.pill { text-decoration: none; border: 1px solid transparent;
+    transition: color .12s, border-color .12s; }
+  a.pill[href]:hover { color: var(--accent); border-color: var(--accent); }
+  a.pill:not([href]) { cursor: default; }
   .board { margin-bottom: 20px; } .board:last-child { margin-bottom: 0; }
   .board-name { font-weight: 650; margin-bottom: 3px; }
   .board-meta { font-size: 12.5px; color: var(--dim); margin-bottom: 10px; }
@@ -229,9 +240,10 @@ function renderPage() {
 </head>
 <body>
 <header>
+  <img class="logo" src="${LOGO_DATA_URI}" alt="Tally Arbiter">
   <h1>Relay Listener</h1>
   <span class="pill"><span class="dot" id="connDot"></span><span id="connText">connecting…</span></span>
-  <span class="pill muted" id="serverText">—</span>
+  <a class="pill muted" id="serverText" target="_blank" rel="noopener noreferrer">—</a>
   <span class="pill muted" id="pollText">—</span>
 </header>
 
@@ -523,7 +535,23 @@ function renderStatus() {
   el('connDot').className = 'dot ' + (connected ? 'up' : 'down')
   el('connText').textContent = connected ? 'connected' : 'not connected'
   var s = (state.config && state.config.server_config) || {}
-  el('serverText').textContent = (s.ip || '?') + ':' + (s.port || '?') + (s.useMDNS ? ' (mDNS)' : '')
+  var serverEl = el('serverText')
+  var label = (s.ip || '?') + ':' + (s.port || '?') + (s.useMDNS ? ' (mDNS)' : '')
+  if (serverEl.textContent !== label) serverEl.textContent = label
+
+  // the pill opens the Tally Arbiter server's own web interface. A bare IPv6 literal needs
+  // brackets in a URL; a hostname or IPv4 address does not.
+  var host = s.ip ? (s.ip.indexOf(':') !== -1 ? '[' + s.ip + ']' : s.ip) : ''
+  var href = host ? 'http://' + host + (s.port ? ':' + s.port : '') + '/' : ''
+  if (serverEl.getAttribute('href') !== href) {
+    if (href) {
+      serverEl.setAttribute('href', href)
+      serverEl.title = 'Open ' + href + ' in a new tab'
+    } else {
+      serverEl.removeAttribute('href')
+      serverEl.removeAttribute('title')
+    }
+  }
   el('pollText').textContent = state.boards ? state.boards.length + ' board(s)' : '—'
 }
 

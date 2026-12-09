@@ -86,7 +86,7 @@ The relay listener serves a small web page from its own process, so a headless P
 
 ![The relay listener web interface, showing two USB relay boards, the relay group editor, and the Tally Arbiter server address](/img/relay-listener/web-interface.png)
 
-The page is served by the listener itself, so everything on it is the live state of the running process. Tally changes appear as they arrive, without a reload.
+The page is served by the listener itself, so everything on it is the live state of the running process. Tally changes appear as they arrive, without a reload. The server address in the header links through to Tally Arbiter's own web interface, so a relay that looks wrong is one click away from the Device driving it.
 
 The **Relays** section lists every board that was detected, with its product name, serial number, channel count, and the state of each channel:
 
