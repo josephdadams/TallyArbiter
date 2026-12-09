@@ -235,6 +235,9 @@ function renderPage() {
     padding: 10px 16px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; }
   .toast.show { opacity: 1; } .toast.bad { border-color: var(--on); color: #ff9c9c; }
   .empty { color: var(--dim); font-size: 14px; }
+  .notice { font-size: 13.5px; color: var(--text); background: var(--panel2);
+    border: 1px solid var(--line); border-left: 3px solid var(--warn);
+    border-radius: 6px; padding: 10px 12px; margin: 0 0 14px; }
   .grouprow td:first-child { font-weight: 600; }
 </style>
 </head>
@@ -283,8 +286,8 @@ function renderPage() {
       <label class="muted"><input type="checkbox" id="srvMdns"> discover with mDNS</label>
     </div>
     <p class="muted" style="font-size:12.5px;margin:12px 0 0">
-      Saving the configuration rewrites <span class="mono">config_relays.json</span>. Server changes
-      take effect when the listener restarts.
+      Saving the configuration rewrites <span class="mono">config_relays.json</span> and reconnects
+      to the address above. There is nothing to restart.
     </p>
   </section>
 </main>
@@ -440,10 +443,18 @@ function busOptionsHtml(selected) {
   return html
 }
 
+function haveDeviceList() {
+  return !!(state.devices && state.devices.length)
+}
+
 function deviceOptionsHtml(selected) {
+  // when a Device is deleted the server reassigns its listener clients to the literal id
+  // 'unassigned', which is a sentinel rather than an id to look up or print as one
+  if (selected === 'unassigned') selected = ''
+
   var html = '<option value="">(unassigned)</option>'
   var found = false
-  if (state.devices && state.devices.length) {
+  if (haveDeviceList()) {
     for (var i = 0; i < state.devices.length; i++) {
       var d = state.devices[i]
       if (d.id === selected) found = true
@@ -451,11 +462,30 @@ function deviceOptionsHtml(selected) {
         + esc(d.name) + '</option>'
     }
   }
-  // keep an id the server did not list, so opening the page offline cannot silently drop it
+  // keep an id the server did not list, so opening the page offline cannot silently drop it.
+  // With no list at all, 'not on server' would be a guess: say which it is instead, and let
+  // the notice above the table explain why.
   if (selected && !found) {
-    html += '<option value="' + esc(selected) + '" selected>' + esc(selected) + ' (not on server)</option>'
+    var note = haveDeviceList() ? ' (not on server)' : ' (no device list)'
+    html += '<option value="' + esc(selected) + '" selected>' + esc(selected) + note + '</option>'
   }
   return html
+}
+
+// An empty device list and a device that was deleted look identical in the rows themselves, and
+// the usual cause -- a server whose configuration was replaced, so its devices were added after
+// this listener connected -- is not something an id on its own can tell anyone.
+function deviceNoticeHtml() {
+  if (haveDeviceList()) return ''
+
+  if (!(state.server && state.server.connected)) {
+    return '<p class="notice">Not connected to the Tally Arbiter server, so there are no device '
+      + 'names to show. The ids below are the ones this listener has stored; nothing has been lost.</p>'
+  }
+
+  return '<p class="notice">Connected, but the Tally Arbiter server reports no devices at all. '
+    + 'Add them there and they will appear here within a few seconds. The ids below are the ones '
+    + 'this listener has stored; nothing has been lost.</p>'
 }
 
 function boardOptionsHtml(selected) {
@@ -479,13 +509,18 @@ function renderGroups() {
   var groups = (cfg && cfg.relay_groups) || []
   var host = el('groups')
 
+  // a poll must not rebuild the table while the user is inside it: an open dropdown would be
+  // torn out mid-choice. Edits re-render through the draft path below, which is never skipped.
+  if (!draft && host.contains(document.activeElement)) return
+
   if (!groups.length) {
-    host.innerHTML = '<p class="empty">No relay groups configured yet. Add one to map a relay to a '
-      + 'Tally Arbiter device.</p>'
+    host.innerHTML = deviceNoticeHtml() + '<p class="empty">No relay groups configured yet. Add one '
+      + 'to map a relay to a Tally Arbiter device.</p>'
     return
   }
 
-  var html = '<table><thead><tr><th>Group</th><th>Device</th><th>Relays</th><th></th></tr></thead><tbody>'
+  var html = deviceNoticeHtml()
+  html += '<table><thead><tr><th>Group</th><th>Device</th><th>Relays</th><th></th></tr></thead><tbody>'
   for (var g = 0; g < groups.length; g++) {
     var group = groups[g]
     html += '<tr class="grouprow"><td>' + esc(group.id) + '</td>'
@@ -522,12 +557,18 @@ function ensureDraft() {
   return draft
 }
 
+// writing to a field the user is in moves the caret, even when the value has not changed
+function setUnlessFocused(node, value) {
+  if (node === document.activeElement) return
+  if (node.value !== value) node.value = value
+}
+
 function renderServer() {
   if (draft) return // do not fight the user's typing
   var s = (state.config && state.config.server_config) || {}
-  el('srvIp').value = s.ip || ''
-  el('srvPort').value = s.port || ''
-  el('srvMdns').checked = !!s.useMDNS
+  setUnlessFocused(el('srvIp'), s.ip || '')
+  setUnlessFocused(el('srvPort'), s.port === undefined || s.port === null ? '' : String(s.port))
+  if (el('srvMdns') !== document.activeElement) el('srvMdns').checked = !!s.useMDNS
 }
 
 function renderStatus() {
@@ -625,7 +666,10 @@ el('allOffBtn').addEventListener('click', function () {
   Promise.all(calls).then(function () { toast('All relays switched off'); poll() })
 })
 
-document.addEventListener('change', function (ev) {
+// 'input' fires on every keystroke, 'change' only when a field loses focus. Both are wired up:
+// forking the draft on the first keystroke is what stops the poll from rewriting the field
+// mid-word, and 'change' still catches a select or a checkbox.
+function onGroupEdit(ev) {
   var d = ev.target.dataset || {}
   if (d.group === undefined) return
   var cfg = ensureDraft()
@@ -637,15 +681,21 @@ document.addEventListener('change', function (ev) {
   } else {
     group[d.field] = ev.target.value
   }
-})
+}
+
+document.addEventListener('input', onGroupEdit)
+document.addEventListener('change', onGroupEdit)
+
+function onServerEdit() {
+  var cfg = ensureDraft()
+  cfg.server_config.ip = el('srvIp').value.trim()
+  cfg.server_config.port = Number(el('srvPort').value)
+  cfg.server_config.useMDNS = el('srvMdns').checked
+}
 
 ;['srvIp', 'srvPort', 'srvMdns'].forEach(function (id) {
-  el(id).addEventListener('change', function () {
-    var cfg = ensureDraft()
-    cfg.server_config.ip = el('srvIp').value.trim()
-    cfg.server_config.port = Number(el('srvPort').value)
-    cfg.server_config.useMDNS = el('srvMdns').checked
-  })
+  el(id).addEventListener('input', onServerEdit)
+  el(id).addEventListener('change', onServerEdit)
 })
 
 el('saveBtn').addEventListener('click', function () {

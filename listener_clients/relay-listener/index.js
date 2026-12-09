@@ -32,6 +32,14 @@ var devices = []
 var serverConnected = false
 var webServer = null
 
+//how often, at most, to ask the server for the device list again while the page is open
+const device_refresh_interval = 3000
+var lastDeviceRequest = 0
+
+//discovery keeps browsing until it finds a server, so a config change has to be able to call off
+//a browse that is still running; a stale callback would otherwise connect us to the old address
+var discoveryGeneration = 0
+
 function startUp() {
 	loadConfig()
 	setupUSBRelay()
@@ -83,19 +91,21 @@ function saveConfig() {
 
 		if (!configJson.clientUUID) configJson.clientUUID = uuidv4()
 
+		//spread first so keys this file does not manage survive a save -- web_ui above all.
+		//Rebuilding the object from scratch dropped them, and loadConfig() saves on startup
+		//whenever mDNS is off, so a web_ui block was deleted before startWebInterface() read it:
+		//someone who set bind to 127.0.0.1 got 0.0.0.0 back on the next restart.
 		configJson = {
+			...configJson,
 			server_config: server_config,
 			relay_groups: relay_groups,
-			clientUUID: configJson.clientUUID,
 		}
 
-		fs.writeFileSync(config_file, JSON.stringify(configJson, null, 1), 'utf8', function (error) {
-			if (error) {
-				result.error = 'Error saving configuration to file: ' + error
-			}
-		})
+		//writeFileSync takes no callback, so the old one was never called; the catch below is
+		//what actually reports a failed write
+		fs.writeFileSync(config_file, JSON.stringify(configJson, null, 1), 'utf8')
 	} catch (error) {
-		result.error = 'Error saving configuration to file: ' + error
+		logger('Error saving configuration to file: ' + error, 'error')
 	}
 }
 
@@ -204,7 +214,8 @@ function connectToServer(ip, port) {
 		logger('Connected to Tally Arbiter server.', 'info')
 		serverConnected = true
 		registerListenerClients()
-		socket.emit('devices') //for the web interface, so relay groups can show device names
+		lastDeviceRequest = 0
+		requestDevices() //for the web interface, so relay groups can show device names
 	})
 
 	socket.on('disconnect', function () {
@@ -253,6 +264,22 @@ function connectToServer(ip, port) {
 	})
 }
 
+//The server pushes device-list changes only to its settings, producer and companion rooms, and a
+//listener client joins none of them: the list we got when we connected is the list we keep. A
+//server whose devices are added after this listener connects therefore shows every relay group as
+//an unknown id until the listener is restarted -- which is exactly what a server reinstall looks
+//like. Ask again instead, while someone has the web page open, throttled so an open page (which
+//polls several times a second) does not turn into a stream of requests.
+function requestDevices() {
+	if (!socket || !serverConnected) return
+
+	let now = Date.now()
+	if (now - lastDeviceRequest < device_refresh_interval) return
+	lastDeviceRequest = now
+
+	socket.emit('devices')
+}
+
 function registerListenerClients() {
 	//(re)register every relay group with the server; runs on each connect, including reconnects
 	for (let i = 0; i < relay_groups.length; i++) {
@@ -273,6 +300,7 @@ function openSocket() {
 
 	let ip = server_config.ip
 	let port = server_config.port
+	let generation = ++discoveryGeneration
 
 	if (!port) {
 		port = 4455
@@ -283,6 +311,8 @@ function openSocket() {
 	} else if (ip) {
 		logger(`Reading TallyArbiter server connection info from config: ${ip}:${port}`, 'info')
 		connectToServer(ip, port)
+	} else {
+		logger('No Tally Arbiter server address is configured and mDNS discovery is off.', 'error')
 	}
 
 	function findServerUsingMDNS() {
@@ -290,6 +320,8 @@ function openSocket() {
 		//package waited indefinitely. Keep browsing rather than giving up: the listener and
 		//the server are often started together, so the server may not be advertising yet.
 		bonjour.findOne({ type: 'tally-arbiter' }, mdns_discovery_timeout, function (service) {
+			if (generation !== discoveryGeneration) return //the configuration changed under us
+
 			if (!service) {
 				logger(`No Tally Arbiter server found using MDNS yet. Still looking.`, 'info')
 				findServerUsingMDNS()
@@ -487,6 +519,8 @@ function isSimulatedBoard(board) {
 
 //everything the web page renders, read fresh each poll
 function getWebState() {
+	requestDevices() //lands in time for one of the next polls, not this response
+
 	const boards = detectedRelays.map((board) => {
 		const simulated = isSimulatedBoard(board)
 		const relayCount = simulated ? MAX_RELAYS_PER_BOARD : relayCountForBoard(board)
@@ -564,15 +598,38 @@ function setRelayForWeb(serial, relayNumber, state) {
 	}
 }
 
+//did the page change where we connect, as opposed to only which devices the relays follow?
+function serverConnectionChanged(before, after) {
+	return (
+		String(before.ip || '') !== String(after.ip || '') ||
+		String(before.port || '') !== String(after.port || '') ||
+		Boolean(before.useMDNS) !== Boolean(after.useMDNS)
+	)
+}
+
 //the page has already been validated by web.js; this applies it to the running listener
 function applyConfigFromWeb(newConfig) {
 	try {
+		let previous = server_config
 		server_config = newConfig.server_config
 		relay_groups = newConfig.relay_groups
 		saveConfig()
 
-		//re-register so the server sees the new device assignments without a restart
-		if (socket && serverConnected) registerListenerClients()
+		if (serverConnectionChanged(previous, server_config)) {
+			//reconnecting here is why the page no longer has to tell anyone to restart the
+			//listener. Drop what the old server told us so the page cannot show its devices
+			//against the new one's ids.
+			logger('Tally Arbiter server connection changed. Reconnecting.', 'info')
+			serverConnected = false
+			devices = []
+			device_states = []
+			bus_options = []
+			cleanupSocket()
+			openSocket()
+		} else if (socket && serverConnected) {
+			//re-register so the server sees the new device assignments without a restart
+			registerListenerClients()
+		}
 
 		logger('Configuration updated from the web interface.', 'info')
 		return { ok: true }
