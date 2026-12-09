@@ -1,13 +1,87 @@
 /* stylelint-disable docusaurus/copyright-header */
 
 .features {
-	display: flex;
-	align-items: center;
-	padding: 2rem 0;
-	width: 100%;
+	padding: 4.5rem 0 1rem;
 }
 
-.featureSvg {
-	height: 200px;
-	width: 200px;
+.title {
+	margin: 0 0 2.25rem;
+	font-size: clamp(1.6rem, 3vw, 2.1rem);
+	letter-spacing: -0.02em;
+}
+
+.grid {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 1.25rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.card {
+	display: flex;
+	flex-direction: column;
+	padding: 1.5rem;
+	border: 1px solid var(--ta-border);
+	border-radius: var(--ifm-global-radius);
+	background: var(--ta-surface-raised);
+	transition:
+		border-color 0.18s ease,
+		box-shadow 0.18s ease,
+		transform 0.18s ease;
+}
+
+.card:hover {
+	border-color: var(--ta-border-strong);
+	box-shadow: var(--ta-shadow-lg);
+	transform: translateY(-2px);
+}
+
+.art {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 7.5rem;
+	margin-bottom: 1.1rem;
+	border-radius: 0.55rem;
+	background:
+		radial-gradient(70% 90% at 50% 10%, rgba(228, 63, 90, 0.07) 0%, rgba(228, 63, 90, 0) 70%), rgba(16, 19, 26, 0.03);
+}
+
+/* the feature illustrations are dark-ink line art, so they need a light tile to
+   sit on in dark mode or they disappear into the card */
+[data-theme='dark'] .art {
+	background: radial-gradient(70% 90% at 50% 10%, rgba(228, 63, 90, 0.1) 0%, rgba(228, 63, 90, 0) 70%), #e9edf4;
+}
+
+.svg {
+	width: auto;
+	height: 6rem;
+	max-width: 85%;
+}
+
+.cardTitle {
+	margin: 0 0 0.4rem;
+	font-size: 1.1rem;
+	letter-spacing: -0.01em;
+}
+
+.cardBody {
+	margin: 0;
+	color: var(--ta-muted);
+	font-size: 0.95rem;
+	line-height: 1.6;
+}
+
+@media (max-width: 996px) {
+	.grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@media (max-width: 600px) {
+	.grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }

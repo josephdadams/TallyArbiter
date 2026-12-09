@@ -1,64 +1,52 @@
 import React from 'react'
-import clsx from 'clsx'
 import styles from './HomepageFeatures.module.css'
 
 const FeatureList = [
 	{
-		title: 'Multi-Tally-Device Support',
+		title: 'Every kind of tally light',
 		Svg: require('../../static/img/features/devices.svg').default,
-		description: (
-			<>Tally Arbiter supports a wide variety of tally lights ranging from an M5 Stick to your smartphone.</>
-		),
+		description: 'From a phone in an operator’s hand to an M5Stick, a blink(1), a relay or a GPO on a camera CCU.',
 	},
 	{
-		title: 'Combine Video Switchers',
+		title: 'Several switchers, one answer',
 		Svg: require('../../static/img/features/switchers.svg').default,
-		description: (
-			<>
-				Combine incoming tally data from multiple video switchers and arbitrate the bus state across all of the sources.
-			</>
-		),
+		description:
+			'A camera on input 1 here and scene 2 there is still one camera. Tally Arbiter arbitrates across all of it.',
 	},
 	{
-		title: 'Cloud Synchronization',
+		title: 'Tally beyond the building',
 		Svg: require('../../static/img/features/cloud.svg').default,
-		description: (
-			<>Sync your settings and tally data from your closed production network to a cloud server for easier access.</>
-		),
+		description:
+			'Relay source, device and tally data from a closed production network to a server your crew can reach.',
 	},
 	{
-		title: 'Producer-Page',
+		title: 'A page for the producer',
 		Svg: require('../../static/img/features/producer.svg').default,
-		description: <>Producers can view connected clients and get attention by flashing their device.</>,
+		description:
+			'Every device’s state at a glance, every connected client listed, and a flash to get someone’s attention.',
 	},
 	{
-		title: 'Chat',
+		title: 'Talk to the floor',
 		Svg: require('../../static/img/features/chat.svg').default,
-		description: <>Send important messages to the Tally clients - directly from the producer page.</>,
+		description: 'Send a message straight to the tally screen an operator is already looking at.',
 	},
 	{
-		title: 'Infinite number of cameras',
+		title: 'As many cameras as you have',
 		Svg: require('../../static/img/features/camera.svg').default,
-		description: (
-			<>
-				TallyArbiter can support an unlimited of cameras and therefore can be used for any production - no matter how
-				big or small it is!
-			</>
-		),
+		description:
+			'No device limit, no licence tiers — a two-camera stream and a twenty-camera show run the same software.',
 	},
 ]
 
 function Feature({ Svg, title, description }) {
 	return (
-		<div className={clsx('col col--4')}>
-			<div className="text--center">
-				<Svg className={styles.featureSvg} alt={title} />
+		<li className={styles.card}>
+			<div className={styles.art} aria-hidden="true">
+				<Svg className={styles.svg} role="presentation" />
 			</div>
-			<div className="text--center padding-horiz--md">
-				<h3>{title}</h3>
-				<p>{description}</p>
-			</div>
-		</div>
+			<h3 className={styles.cardTitle}>{title}</h3>
+			<p className={styles.cardBody}>{description}</p>
+		</li>
 	)
 }
 
@@ -66,11 +54,12 @@ export default function HomepageFeatures() {
 	return (
 		<section className={styles.features}>
 			<div className="container">
-				<div className="row">
-					{FeatureList.map((props, idx) => (
-						<Feature key={idx} {...props} />
+				<h2 className={styles.title}>Built for the way shows actually run</h2>
+				<ul className={styles.grid}>
+					{FeatureList.map((props) => (
+						<Feature key={props.title} {...props} />
 					))}
-				</div>
+				</ul>
 			</div>
 		</section>
 	)
