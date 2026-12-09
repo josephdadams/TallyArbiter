@@ -52,7 +52,7 @@ describe('CloudDestinationModalComponent', () => {
 	})
 
 	it('emits an edit that keeps the existing id', () => {
-		createFor({ id: 'cd-1', host: 'cloud.example', port: '8080', key: 'secret' }, true)
+		createFor({ id: 'cd-1', host: 'cloud.example', port: '8080', key: 'secret', useHttps: true }, true)
 		component.form.controls.host.setValue('other.example')
 		component.save()
 
@@ -60,5 +60,24 @@ describe('CloudDestinationModalComponent', () => {
 		expect(payload.action).toBe('edit')
 		expect(payload.cloudDestination.id).toBe('cd-1')
 		expect(payload.cloudDestination.host).toBe('other.example')
+		expect(payload.cloudDestination.useHttps).toBe(true)
+	})
+
+	it('defaults useHttps to false and emits true when toggled on', () => {
+		createFor({})
+		expect(component.form.controls.useHttps.value).toBe(false)
+
+		component.form.setValue({
+			host: 'cloud.example',
+			port: '443',
+			key: 'secret',
+			useHttps: true,
+		})
+		component.save()
+
+		const payload = socketService.lastEmit('manage')!.args[0]
+		expect(payload.action).toBe('add')
+		expect(payload.cloudDestination.port).toBe('443')
+		expect(payload.cloudDestination.useHttps).toBe(true)
 	})
 })

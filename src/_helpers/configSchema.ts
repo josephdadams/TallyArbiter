@@ -71,6 +71,10 @@ export default {
 						description: 'Whether the cloud destination is connected',
 						type: 'boolean',
 					},
+					useHttps: {
+						description: 'Whether to connect to the cloud destination over HTTPS',
+						type: 'boolean',
+					},
 				},
 				required: ['host', 'port', 'key', 'id', 'status', 'connected'],
 			},

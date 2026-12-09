@@ -24,6 +24,7 @@ export class CloudDestinationModalComponent implements OnInit {
 		host: FormControl<string>
 		port: FormControl<string>
 		key: FormControl<string>
+		useHttps: FormControl<boolean>
 	}>
 
 	public ngOnInit() {
@@ -39,6 +40,9 @@ export class CloudDestinationModalComponent implements OnInit {
 			key: new FormControl(this.cloudDestination.key ?? '', {
 				nonNullable: true,
 				validators: [nonBlank],
+			}),
+			useHttps: new FormControl(Boolean(this.cloudDestination.useHttps), {
+				nonNullable: true,
 			}),
 		})
 	}
