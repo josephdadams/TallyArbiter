@@ -9,6 +9,7 @@ const { v4: uuidv4 } = require('uuid')
 const config_file = './config_relays.json' //local storage JSON file
 const USBRelay = require('@josephdadams/usbrelay')
 const { Bonjour } = require('bonjour-service')
+const { startWebServer, DEFAULT_WEB_PORT } = require('./web')
 const bonjour = new Bonjour()
 const mdns_discovery_timeout = 10000 //how long each MDNS browse waits before starting over
 
@@ -26,10 +27,16 @@ var currentRelayGroup
 var device_states = []
 var bus_options = []
 
+//tracked for the web interface: index.js itself never needed the device list or a connection flag
+var devices = []
+var serverConnected = false
+var webServer = null
+
 function startUp() {
 	loadConfig()
 	setupUSBRelay()
 	openSocket()
+	startWebInterface()
 }
 
 function loadConfig() {
@@ -195,11 +202,18 @@ function connectToServer(ip, port) {
 
 	socket.on('connect', function () {
 		logger('Connected to Tally Arbiter server.', 'info')
+		serverConnected = true
 		registerListenerClients()
+		socket.emit('devices') //for the web interface, so relay groups can show device names
 	})
 
 	socket.on('disconnect', function () {
 		logger('Disconnected from Tally Arbiter server.', 'error')
+		serverConnected = false
+	})
+
+	socket.on('devices', function (Devices) {
+		devices = Array.isArray(Devices) ? Devices : []
 	})
 
 	socket.on('error', function (error) {
@@ -304,7 +318,7 @@ function getBusTypeById(busId) {
 	//gets the bus type (preview/program) by the bus id
 	let bus = bus_options.find(({ id }) => id === busId)
 
-	return bus.type
+	return bus ? bus.type : null //unknown bus ids must not throw out of the tally loop
 }
 
 function getRelayGroupById(deviceId) {
@@ -320,35 +334,44 @@ function getRelayGroupById(deviceId) {
 }
 
 function ProcessTallyData(states) {
-	if (bus_options.length > 0) {
-		let powered_relays = []
-		let deviceId
-		states.forEach((device_state) => {
-			deviceId = device_state.deviceId
-			if (device_state.sources.length > 0) {
-				logger(device_state.deviceId + ' ' + getBusTypeById(device_state.busId), 'debug')
-				let relay_group = getRelayGroupById(device_state.deviceId)
-				if (typeof relay_group !== 'undefined' && device_state.deviceId === relay_group.deviceId) {
-					relay_group.relays.forEach((currentRelay) => {
-						if (currentRelay.busType === getBusTypeById(device_state.busId)) {
-							logger('Relay ' + currentRelay.relaySerial + ':' + currentRelay.relayNumber + ' is on', 'debug')
-							relaySetState(currentRelay.relaySerial, currentRelay.relayNumber, true)
-							powered_relays.push(currentRelay.relayNumber)
-						}
-					})
+	if (bus_options.length === 0) return
+
+	//Work out the wanted state of every configured relay, then apply it. Keyed by serial and number
+	//so two boards that both have a relay 3 cannot be confused for each other.
+	let wanted = new Map()
+
+	for (let relay_group of relay_groups) {
+		for (let currentRelay of relay_group.relays) {
+			wanted.set(`${currentRelay.relaySerial}:${currentRelay.relayNumber}`, false)
+		}
+	}
+
+	states.forEach((device_state) => {
+		if (!device_state.sources || device_state.sources.length === 0) return
+
+		let busType = getBusTypeById(device_state.busId)
+		if (!busType) return //a bus the server has not told us about yet
+
+		//every group pointed at this device, not just the first one found
+		for (let relay_group of relay_groups) {
+			if (relay_group.deviceId !== device_state.deviceId) continue
+
+			for (let currentRelay of relay_group.relays) {
+				if (currentRelay.busType === busType) {
+					logger(`Relay ${currentRelay.relaySerial}:${currentRelay.relayNumber} is on`, 'debug')
+					wanted.set(`${currentRelay.relaySerial}:${currentRelay.relayNumber}`, true)
 				}
 			}
-		})
-		relay_groups.forEach(function (relay_group) {
-			if (relay_group.deviceId === deviceId) {
-				relay_group.relays.forEach(function (currentRelay) {
-					if (!powered_relays.includes(currentRelay.relayNumber)) {
-						logger('Relay ' + currentRelay.relaySerial + ':' + currentRelay.relayNumber + ' is off', 'debug')
-						relaySetState(currentRelay.relaySerial, currentRelay.relayNumber, false)
-					}
-				})
-			}
-		})
+		}
+	})
+
+	for (let [key, on] of wanted) {
+		let separator = key.lastIndexOf(':')
+		let relaySerial = key.slice(0, separator)
+		let relayNumber = Number(key.slice(separator + 1))
+
+		if (!on) logger(`Relay ${relaySerial}:${relayNumber} is off`, 'debug')
+		relaySetState(relaySerial, relayNumber, on)
 	}
 }
 
@@ -441,8 +464,140 @@ function shutdown(signal) {
 
 	logger(`Received ${signal}. Shutting down.`, 'info')
 	turnOffAllRelays()
+	if (webServer) webServer.close()
 	bonjour.destroy()
 	process.exit(0)
+}
+
+//--- web interface -------------------------------------------------------------------------
+
+const MAX_RELAYS_PER_BOARD = 8
+
+//the board reports its channel count in the product string, ex. "USBRelay8"
+function relayCountForBoard(board) {
+	const match = /USBRelay(\d+)/i.exec(board.product || '')
+	if (!match) return MAX_RELAYS_PER_BOARD
+	return Math.min(parseInt(match[1], 10), MAX_RELAYS_PER_BOARD)
+}
+
+//a simulator entry is pushed in place of a descriptor when no hardware is present, so it has no path
+function isSimulatedBoard(board) {
+	return !board.path
+}
+
+//everything the web page renders, read fresh each poll
+function getWebState() {
+	const boards = detectedRelays.map((board) => {
+		const simulated = isSimulatedBoard(board)
+		const relayCount = simulated ? MAX_RELAYS_PER_BOARD : relayCountForBoard(board)
+		const states = []
+
+		for (let n = 1; n <= relayCount; n++) {
+			if (simulated || !board.relay) {
+				states.push(null)
+				continue
+			}
+			try {
+				states.push(board.relay.getState(n))
+			} catch {
+				states.push(null) //null is "could not read", which is not the same as off
+			}
+		}
+
+		return {
+			serial: board.serial || '',
+			product: simulated ? 'Simulated relay (no hardware detected)' : board.product || 'USB relay',
+			path: board.path || '',
+			relayCount,
+			simulated,
+			states,
+		}
+	})
+
+	return {
+		boards,
+		devices,
+		busOptions: bus_options,
+		deviceStates: device_states,
+		server: { connected: serverConnected },
+		config: {
+			server_config,
+			relay_groups,
+		},
+	}
+}
+
+function findBoard(serial) {
+	return detectedRelays.find((board) => board.serial === serial && !isSimulatedBoard(board))
+}
+
+//pulses a relay and confirms the change by reading the board back, same contract as test-relays.js
+async function pulseRelayForWeb(serial, relayNumber) {
+	const board = findBoard(serial)
+	if (!board) return { ok: false, error: `No board with serial ${serial}` }
+	if (!Number.isInteger(relayNumber) || relayNumber < 1 || relayNumber > MAX_RELAYS_PER_BOARD) {
+		return { ok: false, error: `Relay number must be 1-${MAX_RELAYS_PER_BOARD}` }
+	}
+
+	try {
+		board.relay.setState(relayNumber, true)
+		const whileOn = board.relay.getState(relayNumber)
+		await sleep(1500)
+		board.relay.setState(relayNumber, false)
+		const after = board.relay.getState(relayNumber)
+
+		return { ok: true, confirmed: whileOn === true && after === false, whileOn, after }
+	} catch (error) {
+		return { ok: false, error: error.message }
+	}
+}
+
+function setRelayForWeb(serial, relayNumber, state) {
+	const board = findBoard(serial)
+	if (!board) return { ok: false, error: `No board with serial ${serial}` }
+
+	try {
+		board.relay.setState(relayNumber, state)
+		return { ok: true, state: board.relay.getState(relayNumber) }
+	} catch (error) {
+		return { ok: false, error: error.message }
+	}
+}
+
+//the page has already been validated by web.js; this applies it to the running listener
+function applyConfigFromWeb(newConfig) {
+	try {
+		server_config = newConfig.server_config
+		relay_groups = newConfig.relay_groups
+		saveConfig()
+
+		//re-register so the server sees the new device assignments without a restart
+		if (socket && serverConnected) registerListenerClients()
+
+		logger('Configuration updated from the web interface.', 'info')
+		return { ok: true }
+	} catch (error) {
+		logger(`Could not apply configuration from the web interface: ${error.message}`, 'error')
+		return { ok: false, error: error.message }
+	}
+}
+
+function startWebInterface() {
+	const settings = configJson.web_ui || {}
+	if (settings.enabled === false) {
+		logger('Web interface disabled in config_relays.json.', 'info')
+		return
+	}
+
+	webServer = startWebServer({
+		port: settings.port || DEFAULT_WEB_PORT,
+		host: settings.bind || '0.0.0.0',
+		getState: getWebState,
+		pulseRelay: pulseRelayForWeb,
+		setRelay: setRelayForWeb,
+		applyConfig: applyConfigFromWeb,
+		logger,
+	})
 }
 
 startUp()
