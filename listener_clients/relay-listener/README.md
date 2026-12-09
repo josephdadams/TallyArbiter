@@ -127,6 +127,48 @@ On `systemctl stop` or `systemctl restart`, the listener turns off the relays it
 
 Upon startup, the program will enumerate through the `config_relays.json` file and attempt to connect to the specified Tally Arbiter server.
 
+# Updating
+
+The install above moves `listener_clients/relay-listener` out of the clone and deletes the rest, so `/opt/tallyarbiter-relay` is not a git checkout and `git pull` will not work there. Check which you have:
+
+```bash
+ls /opt/tallyarbiter-relay/.git >/dev/null 2>&1 && echo "git checkout" || echo "plain folder"
+```
+
+If it is a plain folder -- the normal case -- update it by cloning again and copying over the top. Stop the service first; it turns off the relays it manages before exiting, so nothing is left lit while you work. `config_relays.json` is in `.gitignore`, so it is not in the clone and the copy cannot overwrite it, but take a backup anyway: it holds the `clientUUID` the server uses to recognise this listener.
+
+```bash
+sudo systemctl stop tallyarbiter-relay
+sudo cp /opt/tallyarbiter-relay/config_relays.json ~/config_relays.json.bak
+```
+
+Then fetch the new code and copy it in, which leaves `config_relays.json` and `node_modules` in place:
+
+```bash
+git clone --depth 1 https://github.com/josephdadams/TallyArbiter.git ~/ta-update
+sudo cp -r ~/ta-update/listener_clients/relay-listener/. /opt/tallyarbiter-relay/
+rm -rf ~/ta-update
+```
+
+Refresh the libraries, then hand the folder back to the service user. Both steps matter: dependency versions move between releases, and `sudo cp` and `sudo npm ci` leave root-owned files behind that `tally` cannot write -- and the listener writes its `clientUUID` back into `config_relays.json`.
+
+```bash
+cd /opt/tallyarbiter-relay
+sudo npm ci
+sudo chown -R tally:tally /opt/tallyarbiter-relay
+```
+
+Start it again and watch the log:
+
+```bash
+sudo systemctl start tallyarbiter-relay
+journalctl -u tallyarbiter-relay -f
+```
+
+If `/opt/tallyarbiter-relay` is a git checkout rather than a plain folder, replace the clone-and-copy step with `sudo git pull` in that folder and keep everything else.
+
+Updating does not touch your configuration, so there is no need to re-run the setup wizard. To confirm the new code is running, open the [web interface](#web-interface): it is enabled by default, so if the page answers on port 5555 you are on a build that has it. If tally arrives but the relays behave oddly afterwards, [`npm run test-relays`](#checking-the-relays) is the next check.
+
 # Web interface
 
 The listener serves a small web page so a headless Pi can be checked and configured from a browser instead of an SSH session. With the listener running, open:
@@ -135,7 +177,7 @@ The listener serves a small web page so a headless Pi can be checked and configu
 http://<the-pi>:5555
 ```
 
-It shows every detected board and the live state of each relay, read back from the board itself, so what you see is the hardware's own report rather than what the listener believes it set. Tally changes appear as they arrive. Clicking a relay pulses it for 1.5 seconds and reports whether the board confirmed the switch, which is the same check `npm run test-relays` performs. Relay groups and the server address can be edited and saved from the page; saving rewrites `config_relays.json` and re-registers with Tally Arbiter without a restart, though a change of server address needs one.
+It shows every detected board and the live state of each relay, read back from the board itself, so what you see is the hardware's own report rather than what the listener believes it set. Tally changes appear as they arrive. Clicking a relay pulses it for 1.5 seconds and reports whether the board confirmed the switch, which is the same check `npm run test-relays` performs, and **All off** drops every relay on every board if one is stuck lit. Each relay is labelled with the Device and bus it is mapped to, or `not mapped` if no relay group claims it, which is usually the quickest way to spot a mapping mistake. A board listed as simulated means no hardware was found at all -- almost always the permissions problem the `udev` rule above fixes. Relay groups and the server address can be edited and saved from the page; saving rewrites `config_relays.json` and re-registers with Tally Arbiter without a restart, though a change of server address needs one.
 
 Configure it in `config_relays.json`:
 
