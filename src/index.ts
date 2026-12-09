@@ -374,6 +374,28 @@ function initialSetup() {
 			})
 		}
 
+		//The listener_reassign* events below are the listener -> server half of a
+		//reassignment: the server emits 'reassign' down to a listener client, the client
+		//rewrites its own config, and then confirms with one of these events, which is what
+		//actually commits the change here. Listener clients are headless devices (relay and
+		//GPO boxes, ESP32 tallies, the tally web page) that never log in, so a role check can
+		//only ever reject them -- and a rejected confirmation leaves the listener following a
+		//device the server has no record of. Authorize them by socket identity instead: a
+		//socket that has registered at least one listener client may confirm a reassignment,
+		//and the handlers themselves only ever touch entries whose socketId is this socket's,
+		//so one listener can never reassign another's clients.
+		const requireListenerClient = () => {
+			return new Promise<void>((resolve, reject) => {
+				if (listener_clients.some((listenerClient) => listenerClient.socketId === socket.id)) {
+					resolve()
+					return
+				}
+				let error_msg = 'No listener clients are registered on this connection.'
+				socket.emit('error', error_msg)
+				reject(error_msg)
+			})
+		}
+
 		socket.on('login', (username: string, password: string) => {
 			authenticate(username, password)
 				.then((result) => {
@@ -702,8 +724,8 @@ function initialSetup() {
 		})
 
 		socket.on('listener_reassign', (oldDeviceId: string, deviceId: string) => {
-			requireRole('producer')
-				.then((user) => {
+			requireListenerClient()
+				.then(() => {
 					socket.leave('device-' + oldDeviceId)
 					socket.join('device-' + deviceId)
 
@@ -736,8 +758,8 @@ function initialSetup() {
 		})
 
 		socket.on('listener_reassign_relay', (relayGroupId, oldDeviceId, deviceId) => {
-			requireRole('producer')
-				.then((user) => {
+			requireListenerClient()
+				.then(() => {
 					let canRemove = true
 					for (let i = 0; i < listener_clients.length; i++) {
 						if (listener_clients[i].socketId === socket.id) {
@@ -778,8 +800,8 @@ function initialSetup() {
 		})
 
 		socket.on('listener_reassign_gpo', (gpoGroupId, oldDeviceId, deviceId) => {
-			requireRole('producer')
-				.then((user) => {
+			requireListenerClient()
+				.then(() => {
 					let canRemove = true
 					for (let i = 0; i < listener_clients.length; i++) {
 						if (listener_clients[i].socketId === socket.id) {
@@ -819,16 +841,37 @@ function initialSetup() {
 		})
 
 		socket.on('listener_reassign_object', (reassignObj) => {
-			requireRole('producer')
-				.then((user) => {
+			requireListenerClient()
+				.then(() => {
 					socket.leave('device-' + reassignObj.oldDeviceId)
 					socket.join('device-' + reassignObj.newDeviceId)
 
+					//scoped to this socket's own clients, same as the other confirmations. A
+					//socket can host more than one listener client, so oldDeviceId is used as the
+					//discriminator where it matches; taking the first entry on the socket would
+					//otherwise move whichever one happens to sit earliest in the array. If nothing
+					//on this socket is pointing at the old device (the server reassigns a client
+					//away from an invalid device id at registration, so its entry already carries
+					//the new one), fall back to the single-client behaviour.
+					let reassigned = false
 					for (let i = 0; i < listener_clients.length; i++) {
-						if (listener_clients[i].socketId === socket.id) {
+						if (
+							listener_clients[i].socketId === socket.id &&
+							listener_clients[i].deviceId === reassignObj.oldDeviceId
+						) {
 							listener_clients[i].deviceId = reassignObj.newDeviceId
 							listener_clients[i].inactive = false
-							break
+							reassigned = true
+						}
+					}
+
+					if (!reassigned) {
+						for (let i = 0; i < listener_clients.length; i++) {
+							if (listener_clients[i].socketId === socket.id) {
+								listener_clients[i].deviceId = reassignObj.newDeviceId
+								listener_clients[i].inactive = false
+								break
+							}
 						}
 					}
 
