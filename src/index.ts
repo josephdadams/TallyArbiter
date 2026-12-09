@@ -63,6 +63,14 @@ import { currentConfig, getConfigRedacted, readConfig, SaveConfig, replaceConfig
 import { validateConfig } from './_helpers/configValidator'
 import { isChatEnabled } from './_helpers/chat'
 import {
+	checkForUpdatesNow,
+	getUpdateStatus,
+	isUpdateCheckEnabled,
+	setUpdateCheckEnabled,
+	startUpdateChecks,
+	stopUpdateChecks,
+} from './_helpers/updateCheck'
+import {
 	deleteEveryErrorReport,
 	generateErrorReport,
 	getErrorReport,
@@ -266,8 +274,11 @@ function initialSetup() {
 	})
 
 	app.get('/version', (req, res) => {
+		const updateStatus = getUpdateStatus()
 		res.json({
 			version: process.env.APP_VERSION || version || 'dev',
+			latestVersion: updateStatus.latestVersion,
+			updateAvailable: updateStatus.updateAvailable,
 		})
 	})
 
@@ -317,6 +328,10 @@ function initialSetup() {
 		//tell every socket up front whether chat is available on this server, so the
 		//tally/producer pages can hide it and listener clients know not to offer it
 		socket.emit('chat_enabled', isChatEnabled(currentConfig))
+
+		//the About page renders this, and the navbar badge is on every screen, so it
+		//goes out with the connection rather than waiting to be asked for
+		socket.emit('update_status', getUpdateStatus())
 
 		const requireRole = (role: string) => {
 			return new Promise((resolve, reject) => {
@@ -1173,6 +1188,37 @@ function initialSetup() {
 				})
 		})
 
+		socket.on('update_status', () => {
+			socket.emit('update_status', getUpdateStatus())
+		})
+
+		socket.on('check_for_updates', () => {
+			requireRole('settings:config')
+				.then(() => {
+					//result reaches every client through the status emitter, so nothing to do here
+					checkForUpdatesNow()
+				})
+				.catch((err) => {
+					logger(err, 'error')
+				})
+		})
+
+		socket.on('update_check_enabled', (value: boolean) => {
+			requireRole('settings:config')
+				.then(() => {
+					currentConfig.update_check_enabled = value === true
+					SaveConfig()
+					setUpdateCheckEnabled(isUpdateCheckEnabled(currentConfig))
+					logger(
+						`Automatic update checks have been ${isUpdateCheckEnabled(currentConfig) ? 'enabled' : 'disabled'}.`,
+						'info',
+					)
+				})
+				.catch((err) => {
+					logger(err, 'error')
+				})
+		})
+
 		socket.on('messaging', (type: string, message: string) => {
 			//this handler is unauthenticated by design (any tally client can chat), so the
 			//server-wide switch has to be enforced here or the toggle would be cosmetic
@@ -1331,6 +1377,10 @@ function initialSetup() {
 
 		logger(`Finished Cloud Destinations.`, 'info')
 	}
+
+	startUpdateChecks(version, currentConfig, (updateStatus) => {
+		io.emit('update_status', updateStatus)
+	})
 
 	logger('Starting HTTP Server.', 'info-quiet')
 
@@ -3721,6 +3771,7 @@ function shutdown(): Promise<void> {
 		return Promise.resolve()
 	}
 	shuttingDown = true
+	stopUpdateChecks()
 
 	return new Promise((resolve) => {
 		let settled = false

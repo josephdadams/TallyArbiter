@@ -46,3 +46,10 @@
 	color: var(--bs-warning) !important;
 	font-weight: 600;
 }
+
+//deliberately quieter than .source-alert: a pending update is worth noticing on the
+//way past, but it is never as urgent as a source that has dropped mid-show
+.update-alert {
+	color: var(--bs-info) !important;
+	font-weight: 600;
+}

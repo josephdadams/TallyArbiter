@@ -27,6 +27,7 @@ import { DeviceTallyData } from '../_models/TallyData'
 import { Addresses } from '../_models/Addresses'
 import { DeviceState } from '../_models/DeviceState'
 import { User } from '../_models/User'
+import { UpdateStatus } from '../_models/UpdateStatus'
 
 //the log and tally-data panes are append-only feeds; they are trimmed so a long
 //running server doesn't grow an unbounded array behind them
@@ -61,6 +62,8 @@ export class SocketService {
 	public readonly initialDataLoaded = signal(false)
 	public readonly version = signal<string | undefined>(undefined)
 	public readonly uiVersion = signal<string | undefined>(undefined)
+	//what the server knows about newer releases; undefined until the server reports in
+	public readonly updateStatus = signal<UpdateStatus | undefined>(undefined)
 	public readonly externalAddress = signal<string | undefined>(undefined)
 	public readonly interfaces = signal<any[]>([])
 	public readonly logs = signal<LogItem[]>([])
@@ -96,6 +99,13 @@ export class SocketService {
 	public readonly disconnectedSources = computed(() =>
 		this.sources().filter((source) => source.enabled && !source.connected),
 	)
+
+	//drives the navbar badge, which is on every screen, so keep the "is there anything
+	//to show" rule in one place rather than repeating it in each template
+	public readonly updateAvailable = computed(() => {
+		const status = this.updateStatus()
+		return status?.enabled === true && status.updateAvailable === true
+	})
 
 	//derived rather than assigned: the previous code recomputed this only in the
 	//initial-data handler, so a later `bus_options` update left it stale
@@ -218,6 +228,10 @@ export class SocketService {
 		})
 		this.socket.on('uiVersion', (uiVersion: string) => {
 			this.uiVersion.set(uiVersion)
+		})
+
+		this.socket.on('update_status', (status: UpdateStatus) => {
+			this.updateStatus.set(status)
 		})
 
 		this.socket.on('externalAddress', (externalAddress: string) => {
@@ -454,6 +468,7 @@ export class SocketService {
 
 		this.socket.emit('version')
 		this.socket.emit('uiVersion')
+		this.socket.emit('update_status')
 		this.socket.emit('externalAddress')
 		this.socket.emit('interfaces')
 	}
@@ -479,6 +494,17 @@ export class SocketService {
 	public setChatEnabled(enabled: boolean) {
 		this.chatEnabled.set(enabled)
 		this.socket.emit('chat_enabled', enabled)
+	}
+
+	public setUpdateCheckEnabled(enabled: boolean) {
+		this.updateStatus.update((status) => (status ? { ...status, enabled } : status))
+		this.socket.emit('update_check_enabled', enabled)
+	}
+
+	//the server echoes progress and the result back over 'update_status', so there is
+	//deliberately nothing optimistic here: a rejected request just leaves the card as is
+	public checkForUpdates() {
+		this.socket.emit('check_for_updates')
 	}
 
 	public setTslClients1SecUpdate(enabled: boolean) {

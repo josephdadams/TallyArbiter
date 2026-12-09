@@ -7,6 +7,70 @@
 				<b>{{ socketService.version() }}</b>
 				<h4>UI Version</h4>
 				<b>{{ socketService.uiVersion() }}</b>
+				<hr />
+				<h4>Updates</h4>
+				@if (socketService.updateStatus(); as status) {
+					@if (!status.enabled) {
+						<span class="text-muted">Automatic update checks are turned off.</span>
+					} @else if (status.updateAvailable) {
+						<span
+							><span class="badge text-bg-warning me-2">Update available</span>Version
+							<b>{{ status.latestVersion }}</b>
+							@if (status.publishedAt) {
+								was released {{ status.publishedAt | date: 'mediumDate' }}.
+							} @else {
+								has been released.
+							}
+						</span>
+						@if (status.releaseUrl) {
+							<a
+								class="btn btn-primary btn-sm align-self-start mt-3"
+								target="_blank"
+								rel="noopener"
+								[href]="status.releaseUrl"
+								>View release notes</a
+							>
+						}
+					} @else if (status.error) {
+						<span class="text-danger">Could not check for updates: {{ status.error }}</span>
+					} @else if (status.lastCheckedAt) {
+						<span>This server is running the latest release.</span>
+					} @else {
+						<span class="text-muted">Checking for updates&hellip;</span>
+					}
+					@if (status.enabled && status.lastCheckedAt) {
+						<small class="text-muted mt-2"
+							>Last checked {{ status.lastCheckedAt | date: 'shortDate' }}
+							{{ status.lastCheckedAt | date: 'shortTime' }}</small
+						>
+					}
+					@if (authService.requireRole('settings:config')) {
+						<div class="form-check form-switch mt-3">
+							<input
+								class="form-check-input"
+								type="checkbox"
+								id="chkUpdateCheckEnabled"
+								[ngModel]="status.enabled"
+								(ngModelChange)="socketService.setUpdateCheckEnabled($event)"
+							/>
+							<label class="form-check-label" for="chkUpdateCheckEnabled">Automatically check for updates</label>
+						</div>
+						<span class="text-muted mt-2 d-block"
+							>Asks GitHub twice a day whether a newer release of Tally Arbiter has been published. Nothing about this
+							install is sent.</span
+						>
+						<button
+							type="button"
+							class="btn btn-secondary btn-sm align-self-start mt-3"
+							[disabled]="!status.enabled || status.checking"
+							(click)="socketService.checkForUpdates()"
+						>
+							{{ status.checking ? 'Checking…' : 'Check now' }}
+						</button>
+					}
+				} @else {
+					<span class="text-muted">Waiting for the server&hellip;</span>
+				}
 			</div>
 		</div>
 		<div class="col-xs-12 col-md-6 my-3">

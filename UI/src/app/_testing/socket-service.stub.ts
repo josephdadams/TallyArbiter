@@ -39,6 +39,15 @@ export class SocketServiceStub {
 	public readonly testModeInterval = signal(1000)
 	public readonly tslclients_1secupdate = signal<boolean | undefined>(false)
 	public readonly chatEnabled = signal(true)
+	public readonly updateStatus = signal<any>({
+		enabled: true,
+		currentVersion: 'test',
+		updateAvailable: false,
+		checking: false,
+	})
+	public readonly updateAvailable = computed(
+		() => this.updateStatus()?.enabled === true && this.updateStatus()?.updateAvailable === true,
+	)
 	public readonly deviceSources = signal<any[]>([])
 	public readonly addresses = signal<any>({})
 	public readonly deviceActions = signal<any[]>([])
@@ -91,6 +100,15 @@ export class SocketServiceStub {
 
 	public setTslClients1SecUpdate(enabled: boolean) {
 		this.tslclients_1secupdate.set(enabled)
+	}
+
+	public setUpdateCheckEnabled(enabled: boolean) {
+		this.updateStatus.update((status: any) => (status ? { ...status, enabled } : status))
+		this.socket.emit('update_check_enabled', enabled)
+	}
+
+	public checkForUpdates() {
+		this.socket.emit('check_for_updates')
 	}
 
 	public lastEmit(event: string) {

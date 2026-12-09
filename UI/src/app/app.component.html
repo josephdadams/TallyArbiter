@@ -49,6 +49,19 @@
 							</a>
 						</li>
 					}
+					@if (socketService.updateAvailable()) {
+						<li class="nav-item">
+							<a
+								class="nav-link update-alert"
+								routerLink="/about"
+								(click)="showMenu.set(false)"
+								[title]="updateAvailableTitle()"
+							>
+								<i class="fas fa-circle-arrow-up" aria-hidden="true"></i>
+								Update available
+							</a>
+						</li>
+					}
 					<app-theme-selector></app-theme-selector>
 					<li class="nav-item">
 						<a class="nav-link" routerLinkActive="active" (click)="showMenu.set(false)" routerLink="/about">About</a>
