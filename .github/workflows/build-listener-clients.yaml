@@ -115,7 +115,15 @@ jobs:
               - name: WiFiManager
               - name: MultiButton
               - name: Arduino_JSON
+              # Held at 3.10.9: 3.10.10 stopped including Arduino.h on ESP32
+              # (fl/system/arduino.h now guards the include with
+              # `!defined(FL_IS_ESP32)`), and M5Atom's LED_DisPlay.h declares
+              # `boolean animationrunning()` without including Arduino.h
+              # itself, so it no longer compiles. M5Atom 0.1.3 is the newest
+              # release and upstream still has the bug, so the pin stays until
+              # they fix it.
               - name: FastLED
+                version: 3.10.9
 
           # min_spiffs, not huge_app: these sketches use ArduinoOTA, which needs
           # the second app partition that huge_app removes. This raises the app
