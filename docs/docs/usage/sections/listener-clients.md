@@ -6,11 +6,25 @@ sidebar_position: 3
 
 In addition to the multiple output action types that can be used to trigger any number of remote devices for a tally state, Tally Arbiter also supports "listener clients": devices and software that open websocket connections to the Tally Arbiter server and can receive data in real time to utilize tally information.
 
-All connected listener clients are tracked and listed in the Settings page. You can "flash" a particular listener by clicking the Flash button next to it in the list. This is useful if you need to get the operator's attention or determine which listener is which. You can also reassign the listener to receive tally information of another Device at any time using the Tally Arbiter interface.
+All connected listener clients are tracked and listed on **Settings > Listeners**.
+
+![The Listeners tab of the settings page, showing the Enable Chat switch, three connected web listeners with Flash buttons and device pickers, and the TSL Clients section](/img/ui/settings-listeners.png)
+
+You can "flash" a particular listener by clicking the Flash button next to it in the list. This is useful if you need to get the operator's attention or determine which listener is which. The **Device** column is a drop-down, so you can reassign a listener to a different Device at any time without touching the device itself — handy when a camera is swapped mid-show and the tally light has to follow.
 
 ## Using a web page for tally output
 
-Navigate to `/tally` on the Tally Arbiter server in your browser and select a Device from the list. As long as the page remains connected to the system, it will display tally data (Preview, Program, Preview+Program, Clear) in real time. Web clients can also send/receive messages with the Producer, like a chat room.
+Navigate to `/tally` on the Tally Arbiter server in your browser and select a Device from the list.
+
+![The tally view's device picker, listing the five configured devices as cards with a chat toggle underneath](/img/ui/tally-device-list.png)
+
+As long as the page remains connected to the system, it will display tally data (Preview, Program, Preview+Program, Clear) in real time, filling the whole screen in that bus's colour so it reads from across a studio.
+
+![A web tally page in Program, filling the screen in red with the device name and description, and the chat panel below](/img/ui/tally-program.png)
+
+![The same page in Preview, filling the screen in green](/img/ui/tally-preview.png)
+
+Web clients can also send/receive messages with the Producer, like a chat room; that is the panel at the bottom of each shot above.
 
 **You can also go to `/#/tally/9fe2efd9a` (replace `9fe2efd9a` with your actual DeviceId) and auto load the page to that Device without having to choose it from the list.**
 
@@ -28,7 +42,14 @@ The per-page `?chat=false` described above still works as a local override: it h
 
 ## Viewing all tally data
 
-Navigate to `/producer` on the Tally Arbiter server in your browser to view all Devices and their current states. This information is also available in the Settings GUI but is displayed in a minimal fashion here for in-service viewing. Messages can be sent and received to supported clients.
+Navigate to `/producer` on the Tally Arbiter server in your browser to view all Devices and their current states. This information is also available in the Settings GUI but is displayed in a minimal fashion here for in-service viewing.
+
+![The Producer page, with a card per device showing its current bus, a list of connected clients with Flash buttons, and the chat panel](/img/ui/producer.png)
+
+Each Device gets a card showing the bus it is currently on, and a badge counting the listener clients watching it — so a camera whose tally light has dropped off the network is visible here before the operator notices. The **Clients** table below lists every connected listener with its IP and type, and the same Flash button as the settings page. The filter box at the top is worth knowing about once you are past a dozen Devices.
+
+Messages can be sent and received to supported clients from the chat panel on the right.
+
 **This page is restricted by a username and password. On a new installation the username is `producer` and the password is `12345`, but that password only works for the first sign-in — Tally Arbiter then asks the producer to choose their own before the page will load.** On an upgraded installation the existing password keeps working.
 
 ## Using an M5StickC for tally output

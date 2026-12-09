@@ -1,5 +1,5 @@
 ---
-sidebar_position: 2
+sidebar_position: 1
 ---
 
 # Sources
@@ -12,7 +12,9 @@ The following source types are supported:
 - Analog Way LivePremier / Aquilon
 - Blackmagic ATEM
 - Blackmagic VideoHub
+- DataVideo IP (DVIP)
 - Grass Valley Contribution Tally
+- Incoming Webhook
 - Newtek Tricaster
 - OBS Studio
 - Open Sound Control (OSC)
@@ -26,7 +28,11 @@ The following source types are supported:
 - StudioCoast VMix
 - TSL 3.1/5.0 UDP/TCP (Ross switchers, Streamstar, FOR-A, etc. - any device that uses the TSL UMD protocol)
 
-When you add a source and the connection to the tally source (video switcher, software, etc.) is successfully made, the source will be green. If there is an error, the source will be red. Look at the logs for more error information.
+Sources are added and edited on **Settings > Sources & Devices**, at the top of the page.
+
+![The Sources & Devices tab of the settings page, listing three connected sources above the Devices table](/img/ui/settings-sources-devices.png)
+
+When you add a source and the connection to the tally source (video switcher, software, etc.) is successfully made, the source is listed in green. If there is an error, the source is listed in red, and a source you have disabled is greyed out. Look at the [logs](../troubleshooting.md) for more error information.
 
 ## Analog Way Livecore Image Processors
 
@@ -48,9 +54,39 @@ You will need the IP address of the ATEM. The ATEM can only have 5 simultaneous 
 
 You will need the IP address of the VideoHub. You can choose to have any destination be configured as a preview bus, program bus, or both. Enter multiple destination routes by separating them with commas.
 
+## DataVideo IP (DVIP)
+
+For DataVideo switchers that speak the DVIP protocol: the SE-650, SE-700 and SE-1200MU/HS-1300 are the models this has been built against.
+
+You will need the IP address of the switcher. Leave the **Realtime Port** at `0` and Tally Arbiter negotiates it for you: it connects to the switcher's control port, asks which port the realtime tally stream is on, and connects to that. Set the port explicitly only if you already know it and the negotiation is failing.
+
+Source addresses are the input number. Alongside Preview and Program, this source reports the **Key 1**, **Key 2**, **DSK 1** and **DSK 2** busses, so an input used only as a key or downstream key can still drive a tally light.
+
 ## Grass Valley Contribution Tally
 
 It's an older protocol sir, but it checks out. Any Grass Valley switcher that uses this protocol. Choose whether the data is arriving via TCP or UDP, and the port you are sending data on.
+
+## Incoming Webhook
+
+For anything that can send an HTTP request but speaks none of the protocols above — a playout system, a scripted automation, a control-room panel, an in-house tool.
+
+Configure a **Port** for Tally Arbiter to listen on and a **Webhook path** such as `/webhook`. Tally Arbiter then accepts `POST` requests at that path with a JSON body mapping each source address to the list of busses it is currently on:
+
+```json
+{
+	"1": ["program"],
+	"2": ["preview"],
+	"3": []
+}
+```
+
+Each key is a source address, which you then assign to a Device exactly as you would for any other source type. Addresses are learned as they arrive, so an address you post for the first time appears in the address list without being configured in advance. An empty array clears that address off every bus.
+
+`preview`, `program` and `aux` are resolved to the matching bus from **Settings > Config**; to target a specific aux bus, send its bus id from that page instead.
+
+The body replaces the state for the addresses it mentions, and says nothing about addresses it leaves out — so send the full picture if you want an address cleared, rather than relying on it ageing out. The endpoint replies `200 OK` on success, `400` if the body is not valid JSON, `413` if the body is larger than 1 MB, and `404` for any other method or path.
+
+There is no authentication on this endpoint, so keep the port on a trusted network.
 
 ## Newtek Tricaster
 
