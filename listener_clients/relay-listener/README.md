@@ -209,6 +209,14 @@ npm run test-relays
 
 This cycles every relay on every board and reports each one as `confirmed` or `NOT CONFIRMED`. A relay that will not confirm accepted the write but did not change state, which is almost always a permissions problem (try `sudo node test-relays.js`; if that works, install the `udev` rule). If every relay confirms, the hardware is fine and any remaining problem is above the relay layer -- the Device assignment, the bus type, or the relay mapping in `config_relays.json`.
 
+If the hardware is fine but relays flicker or switch each other off, the layer above is the tally logic, which has its own tests and needs neither hardware nor a server:
+
+```bash
+npm run test-tally
+```
+
+These cover how a `device_states` update becomes relay states. The case worth knowing about is a payload carrying a single Device: Tally Arbiter pushes tally per Device, so a listener with several relay groups is sent one update per Device, and anything that rewrote every relay on each update would switch the other Devices' tally off as it went.
+
 To test one relay instead of all of them:
 
 ```bash

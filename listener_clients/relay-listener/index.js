@@ -368,11 +368,21 @@ function getRelayGroupById(deviceId) {
 function ProcessTallyData(states) {
 	if (bus_options.length === 0) return
 
-	//Work out the wanted state of every configured relay, then apply it. Keyed by serial and number
-	//so two boards that both have a relay 3 cannot be confused for each other.
+	//A device_states payload is not always the whole picture. The server pushes updates into
+	//per-device rooms -- io.to(`device-${deviceId}`).emit('device_states', getDeviceStates(deviceId))
+	//-- and a listener with several relay groups has joined one room per device, so it receives one
+	//payload per device, each carrying that device alone. Defaulting every relay to off would then
+	//switch the other devices' tally off on every update, and with several devices live the lights
+	//flash as each payload undoes the last. Only relays whose device is in THIS payload may be
+	//rewritten; the rest are left exactly as they are.
+	//
+	//Keyed by serial and number so two boards that both have a relay 3 cannot be confused.
+	let devicesInPayload = new Set(states.map((device_state) => device_state.deviceId))
 	let wanted = new Map()
 
 	for (let relay_group of relay_groups) {
+		if (!devicesInPayload.has(relay_group.deviceId)) continue
+
 		for (let currentRelay of relay_group.relays) {
 			wanted.set(`${currentRelay.relaySerial}:${currentRelay.relayNumber}`, false)
 		}
