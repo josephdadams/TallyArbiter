@@ -44,6 +44,15 @@ export class AppComponent {
 		return names.length ? `Not connected: ${names.join(', ')}` : ''
 	})
 
+	//the navbar badge only has room for "Update available"; the version it found goes
+	//in the tooltip
+	public readonly updateAvailableTitle = computed(() => {
+		const status = this.socketService.updateStatus()
+		return status?.latestVersion
+			? `Tally Arbiter ${status.latestVersion} is available`
+			: 'A newer version of Tally Arbiter is available'
+	})
+
 	constructor() {
 		const wakeLockService = this.wakeLockService
 		const darkModeService = this.darkModeService

@@ -60,6 +60,45 @@ describe('AppComponent', () => {
 		expect(fixture.nativeElement.querySelector('.source-alert')).toBeNull()
 	})
 
+	// the About page is where the update lives, but nobody goes looking there, so the
+	// badge has to be reachable from whatever screen is up
+	it('flags a newer release from anywhere in the app', () => {
+		socketService.updateStatus.set({
+			enabled: true,
+			currentVersion: '3.4.0',
+			latestVersion: '3.5.0',
+			updateAvailable: true,
+			checking: false,
+		})
+		const fixture = TestBed.createComponent(AppComponent)
+		fixture.detectChanges()
+
+		const alert = fixture.nativeElement.querySelector('.update-alert')
+		expect(alert.textContent).toContain('Update available')
+		expect(alert.getAttribute('title')).toBe('Tally Arbiter 3.5.0 is available')
+	})
+
+	it('stays quiet when the server is on the latest release', () => {
+		const fixture = TestBed.createComponent(AppComponent)
+		fixture.detectChanges()
+
+		expect(fixture.nativeElement.querySelector('.update-alert')).toBeNull()
+	})
+
+	it('stays quiet when update checking is turned off', () => {
+		socketService.updateStatus.set({
+			enabled: false,
+			currentVersion: '3.4.0',
+			latestVersion: '3.5.0',
+			updateAvailable: true,
+			checking: false,
+		})
+		const fixture = TestBed.createComponent(AppComponent)
+		fixture.detectChanges()
+
+		expect(fixture.nativeElement.querySelector('.update-alert')).toBeNull()
+	})
+
 	it('shows the connection banner only while the socket is down', () => {
 		const fixture = TestBed.createComponent(AppComponent)
 		fixture.detectChanges()
