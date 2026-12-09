@@ -1,5 +1,5 @@
 ---
-sidebar_position: 2
+sidebar_position: 3
 ---
 
 # Docker
@@ -19,7 +19,6 @@ If you are using Powershell, you can use `docker run -d -p 4455:4455 -v $pwd:/ap
 If you prefer using docker-compose, you can use this configuration (change the `/home/pi` path to your directory of choice):
 
 ```yaml
-version: '3.3'
 services:
   tallyarbiter:
     ports:
@@ -30,6 +29,36 @@ services:
       - APPDATA=/app/config
     restart: unless-stopped
     image: josephdadams/tallyarbiter
+```
+
+`APPDATA` is what makes the configuration survive a container being recreated: Tally Arbiter writes `config.json` and its logs under that path, so it has to point at the mounted volume. Without it, both are written inside the container and are lost the next time you pull a new image.
+
+## Ports
+
+The image exposes three ports, and only the first is needed to use the web interface:
+
+| Port   | What it's for                                                                                               |
+| ------ | ----------------------------------------------------------------------------------------------------------- |
+| `4455` | The web interface and all listener client connections.                                                      |
+| `8099` | [vMix tally emulation](../usage/sections/listener-clients.md#vmix-tally-emulation), for vMix tally clients. |
+| `5958` | Outgoing [OSC](../usage/sections/sources.md#open-sound-control-osc).                                        |
+
+Publish `8099` and `5958` as well if you use either. Sources that listen on a port of their own — TSL, OSC, incoming webhooks and so on — need that port published too, and because you choose those ports yourself they cannot be published for you.
+
+## Health check
+
+The image has a health check built in, so `docker ps` reports the container as healthy only once the server is actually answering. It polls `GET /health`, which is also there for anything else you monitor with:
+
+```bash
+curl http://localhost:4455/health
+```
+
+## Upgrading
+
+Pull the image again and recreate the container:
+
+```bash
+docker pull josephdadams/tallyarbiter:latest
 ```
 
 **Be sure to back up or save your [config file](../usage/control-interface.md#configuration)!**

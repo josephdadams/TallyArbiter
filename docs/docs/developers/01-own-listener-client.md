@@ -1,5 +1,5 @@
 ---
-sidebar-position: 1
+sidebar_position: 1
 ---
 
 # Creating your own listener client

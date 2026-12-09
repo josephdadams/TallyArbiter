@@ -5,7 +5,11 @@ module.exports = {
 	url: 'https://docs.tallyarbiter.com',
 	baseUrl: '/',
 	onBrokenLinks: 'throw',
-	onBrokenMarkdownLinks: 'warn',
+	markdown: {
+		hooks: {
+			onBrokenMarkdownLinks: 'warn',
+		},
+	},
 	favicon: 'img/favicon.png',
 	organizationName: 'josephdadams', // Usually your GitHub org/user name.
 	projectName: 'TallyArbiter', // Usually your repo name.
