@@ -57,7 +57,58 @@ Tally Arbiter supports the use of Pimoroni Blinkt! lights connected to a Raspber
 
 ## Using a Relay for contact-closure systems
 
-Many Camera CCUs and other devices support incoming tally via contact closure. A remote listening script that can trigger USB relays is available with the separate repository, [Tally Arbiter Relay Listener](https://github.com/josephdadams/TallyArbiter/tree/HEAD/listener_clients/relay-listener). For installation and use instructions, please check out that repository's [readme](https://github.com/josephdadams/TallyArbiter/blob/HEAD/listener_clients/relay-listener/README.md).
+Many Camera CCUs and other devices support incoming tally via contact closure. A remote listening script that can trigger USB relays is available with the separate repository, [Tally Arbiter Relay Listener](https://github.com/josephdadams/TallyArbiter/tree/HEAD/listener_clients/relay-listener). For installation and use instructions, please check out that repository's [readme](https://github.com/josephdadams/TallyArbiter/blob/HEAD/listener_clients/relay-listener/README.md). It is designed to run on a Raspberry Pi Zero 2 W, which keeps the cost of a contact-closure tally feed low.
+
+### Checking the relays from a browser
+
+The relay listener serves a small web page from its own process, so a headless Pi can be checked and reconfigured from a browser instead of an SSH session. With the listener running, open `http://<the-pi>:5555`:
+
+![The relay listener web interface, showing two USB relay boards, the relay group editor, and the Tally Arbiter server address](/img/relay-listener/web-interface.png)
+
+The page is served by the listener itself, so everything on it is the live state of the running process. Tally changes appear as they arrive, without a reload.
+
+The **Relays** section lists every board that was detected, with its product name, serial number, channel count, and the state of each channel:
+
+![The Relays section, showing relay 1 and relay 4 on in red with their mapped device and bus, and unmapped relays greyed out](/img/relay-listener/web-interface-relays.png)
+
+Each relay shows the Device and bus it is mapped to, or `not mapped` if no relay group claims it. The states are read back from the board's own state register rather than assumed from what the listener wrote, so a relay that accepted a write but did not physically switch shows up here as the hardware reports it. Clicking a relay pulses it for 1.5 seconds and reports whether the board confirmed the change, which is the same check `npm run test-relays` performs from the command line — useful for working out which physical channel you are wired into without counting terminals on the board.
+
+A board that is listed as simulated is the listener telling you it found no hardware at all. That is almost always a permissions problem rather than a wiring one; the `udev` rule in the [readme](https://github.com/josephdadams/TallyArbiter/blob/HEAD/listener_clients/relay-listener/README.md) is what fixes it.
+
+### Editing relay groups without a restart
+
+**Relay groups** maps relays to Devices. Because the listener is connected to Tally Arbiter, it reads the Device list back from the server, so you pick Devices by name instead of copying id strings out of the Settings page, and the bus types offered are the ones your server actually has — `aux` busses included.
+
+Saving rewrites `config_relays.json` on the Pi and re-registers with Tally Arbiter immediately. A change to the **Tally Arbiter server** address is the one exception: it is written to the file right away, but the listener has to restart before it connects anywhere new.
+
+### Turning the web interface on and off
+
+It is enabled by default. The settings live in `config_relays.json`:
+
+```javascript
+"web_ui": {
+	"enabled": true,
+	"port": 5555,
+	"bind": "0.0.0.0"
+}
+```
+
+- `enabled`: set to `false` to turn the web interface off entirely.
+- `port`: defaults to `5555`.
+- `bind`: defaults to `0.0.0.0`, so the page is reachable from other machines on the network. Set it to `127.0.0.1` to allow only local connections.
+
+:::warning
+**There is no password on this page.** Anyone who can reach the port can switch your relays and change the listener's configuration. Keep it on a trusted VLAN, or set `bind` to `127.0.0.1` and reach it through an SSH tunnel:
+
+```bash
+ssh -L 5555:localhost:5555 technician@the-pi
+```
+
+:::
+
+### Keeping a Pi up to date
+
+The install instructions move the relay listener out of a clone of this repository and delete the rest, so the folder on the Pi is not a git checkout and `git pull` will not update it. The [Updating section of the readme](https://github.com/josephdadams/TallyArbiter/blob/HEAD/listener_clients/relay-listener/README.md#updating) gives the commands for replacing the code in place while keeping `config_relays.json` and the `clientUUID` the server uses to recognise the listener.
 
 ## Using a GPO output
 
