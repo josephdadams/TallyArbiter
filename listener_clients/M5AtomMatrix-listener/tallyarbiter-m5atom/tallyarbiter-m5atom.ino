@@ -361,6 +361,19 @@ CRGB grbToCRGB(int grb) {
   return CRGB(r, g, b);
 }
 
+// Converts a "#RRGGBB" / "RRGGBB" hex string into a 0xGGRRBB word for grbToCRGB()
+int hexColorToGrbInt(String hexColor) {
+  hexColor.replace("\"", "");
+  hexColor.replace("#", "");
+  if (hexColor.length() < 6) {
+    return RGB_COLOR_BLACK;
+  }
+  int r = strtol(hexColor.substring(0, 2).c_str(), NULL, 16);
+  int g = strtol(hexColor.substring(2, 4).c_str(), NULL, 16);
+  int b = strtol(hexColor.substring(4, 6).c_str(), NULL, 16);
+  return (g << 16) | (r << 8) | b;
+}
+
 //---------------------------------------------------------------
 // HERE IS THE MAIN LED DRAWING ROUTINE aka drawNumber
 void drawNumber(int arr[], int colors[]) {
@@ -382,15 +395,15 @@ void drawMultiple(int arr[], int colors[], int param_times, int delays) {
 void evaluateMode() {
   if (actualType != prevType) {
     actualColor.replace("#", "");
+    actualColor.replace("\"", "");
     String hexstring = actualColor;
-    long colorNumber = (long) strtol(&hexstring[1], NULL, 16);
-    // This order is to compensate for Matrix needing grb.
-    int r = strtol(hexstring.substring(3, 5).c_str(), NULL, 16);
-    int g = strtol(hexstring.substring(1, 3).c_str(), NULL, 16);
-    int b = strtol(hexstring.substring(5).c_str(), NULL, 16);
+    colorNumber = (long) strtol(hexstring.c_str(), NULL, 16);
+    int r = (hexstring.length() >= 6) ? strtol(hexstring.substring(0, 2).c_str(), NULL, 16) : 0;
+    int g = (hexstring.length() >= 6) ? strtol(hexstring.substring(2, 4).c_str(), NULL, 16) : 0;
+    int b = (hexstring.length() >= 6) ? strtol(hexstring.substring(4, 6).c_str(), NULL, 16) : 0;
 
     if (actualType != "") {
-      int backgroundColorhex = (g << 16) | (r << 8) | b; // Swap positions of RGB to GRB conversion
+      int backgroundColorhex = hexColorToGrbInt(actualColor);
       int currColor[] = {backgroundColorhex, numbercolor};
       // debug
       // logger("Current color: " + String(backgroundColorhex), "info");
@@ -426,8 +439,7 @@ void evaluateMode() {
     #endif
 
     logger("Device is in " + actualType + " (color " + actualColor + " priority " + String(actualPriority) + ")", "info");
-    // This is a hack to compensate for the Matrix needing GRB.
-    logger(" r: " + String(g) + " g: " + String(r) + " b: " + String(b), "info");
+    logger(" r: " + String(r) + " g: " + String(g) + " b: " + String(b), "info");
 
     prevType = actualType;
   }
@@ -1078,12 +1090,7 @@ void loop() {
     }
     #if SHOW_CAMERA_NUMBER_DURING_PVW_AND_PGM
     else {
-      String hexstring = actualColor;
-      hexstring.replace("#", "");
-      int r = strtol(hexstring.substring(3, 5).c_str(), NULL, 16);
-      int g = strtol(hexstring.substring(1, 3).c_str(), NULL, 16);
-      int b = strtol(hexstring.substring(5).c_str(), NULL, 16);
-      int backgroundColorhex = (g << 16) | (r << 8) | b;
+      int backgroundColorhex = hexColorToGrbInt(actualColor);
       int currColor[] = {backgroundColorhex, numbercolor};
       drawNumber(rotatedNumber, currColor);
     }
@@ -1096,4 +1103,3 @@ void loop() {
   delay(100);
 }
 // --------------------------------------------------------------------------------------------------------------------
-
