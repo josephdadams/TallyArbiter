@@ -111,6 +111,7 @@ jobs:
             sketch: listener_clients/M5AtomMatrix-listener/tallyarbiter-m5atom
             libraries: |
               - source-url: https://github.com/m5stack/M5Atom/archive/refs/tags/0.1.3.zip
+              - name: M5Unified
               - name: WebSockets
               - name: WiFiManager
               - name: MultiButton
@@ -124,7 +125,7 @@ jobs:
               # M5Atom 0.1.3 is the newest release and upstream still has the
               # bug, so the pin stays until they fix it.
               - name: FastLED
-                version: 3.10.8
+              # version: 3.10.8 # Is this still an issue when moving to M5Unified?
 
           # min_spiffs, not huge_app: these sketches use ArduinoOTA, which needs
           # the second app partition that huge_app removes. This raises the app
