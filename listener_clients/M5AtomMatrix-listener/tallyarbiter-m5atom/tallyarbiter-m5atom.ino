@@ -462,7 +462,6 @@ void connectToServer() {
 
 void socket_Disconnected(const char * payload, size_t length) {
   logger("Disconnected from server, will try to re-connect: " + String(payload), "info-quiet");
-  // Serial.println("disconnected, going to try to reconnect");
   startReconnect();
 }
 
@@ -581,12 +580,10 @@ void socket_Flash() {
   }
   // Matrix Off
   drawNumber(icons[1], alloffcolor);
-  delay(100);
+  
   //then resume normal operation
   prevType = "socket_Flash"; // Force repaint after socket flash
   evaluateMode();
-  // Draw camera number after flashing
-  drawNumber(rotatedNumber, offcolor);
 }
 
 void socket_Connected(const char * payload, size_t length) {
@@ -811,15 +808,15 @@ void WiFiEvent(WiFiEvent_t event) {
 // Setup is the pre-loop running program
 
 void setup() {
-  Serial.begin(115200);
-  delay(200);
+  // Serial.begin(115200);
+  // delay(200);
 
   auto cfg = M5.config();
   cfg.serial_baudrate = 115200;
   cfg.internal_imu = true;
-  cfg.internal_mic = false;
-  cfg.internal_spk = false;
-  cfg.internal_rtc = false;
+  // cfg.internal_mic = false;
+  // cfg.internal_spk = false;
+  // cfg.internal_rtc = false;
   M5.begin(cfg);
 
   logger("Initializing M5-Atom (M5Unified).", "info-quiet");
@@ -830,11 +827,11 @@ void setup() {
   // Register WiFi event handler
   WiFi.onEvent(WiFiEvent);
 
-  // Check IMU (MPU6886)
-  if (!M5.Imu.isEnabled()) {
-    Serial.println("MPU6886 initialization failed!");
+  // Check IMU (MPU6886 or BMI270)
+  if (M5.Imu.isEnabled()) {
+    logger("MPU6886 or BMI270 initialization successful!", "info");
   } else {
-    Serial.println("MPU6886 initialization successful!");
+    logger("MPU6886 or BMI270 initialization failed!", "info");
   }
 
   // Append last three pairs of MAC to listenerDeviceName
@@ -1048,7 +1045,7 @@ void loop() {
     logger("Tally Arbiter Server: " + String(tallyarbiter_host), "info-quiet");
     logger("Device ID: " + String(DeviceId), "info-quiet");
     logger("Device Name: " + String(DeviceName), "info-quiet");
-    logger("Cam Number: " + String(camNumber), "info-quiet");
+    logger("M5Atom Number: " + String(camNumber), "info-quiet");
   }
 
   // Is WiFi reset triggered?
@@ -1062,7 +1059,7 @@ void loop() {
     unsigned long currentTime = millis();
 
     if (currentTime - currentReconnectTime >= reconnectInterval) {
-      Serial.println("trying to re-connect with server");
+      logger("trying to re-connect with server", "info");
       connectToServer();
       currentReconnectTime = millis();
     }
