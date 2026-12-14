@@ -777,20 +777,24 @@ void saveParamCallback() {
   logger("PARAM tally Arbiter Server = " + getParam("taHostIP"), "info-quiet");
   String str_taHost = getParam("taHostIP");
   String str_taPort = getParam("taHostPort");
-  String str_tashownumbersduringtally = getParam("tashownumbersduringtally");
+  // String str_tashownumbersduringtally = getParam("tashownumbersduringtally");
+
   // saveEEPROM(); // this was commented out as preferences is now being used in place
   logger("Saving new TallyArbiter host", "info-quiet");
   logger(str_taHost, "info-quiet");
 
   // Update preferences
+  logger("Updating preferences", "info-quiet");
   preferences.begin("tally-arbiter", false);
   preferences.putString("taHost", str_taHost);
   preferences.putString("taPort", str_taPort);
-  preferences.putString("tashownumbersduringtally", str_tashownumbersduringtally);
+  // preferences.putString("tashownumbersduringtally", str_tashownumbersduringtally);
   preferences.end();
 
   // Update variables
+  logger("Setting TallyArbiter host as " + str_taHost, "info-quiet");
   str_taHost.toCharArray(tallyarbiter_host, 40);
+  logger("Setting TallyArbiter port as " + str_taPort, "info-quiet");
   str_taPort.toCharArray(tallyarbiter_port, 6);
 }
 
@@ -814,8 +818,9 @@ void WiFiEvent(WiFiEvent_t event) {
 // Setup is the pre-loop running program
 
 void setup() {
-  // Serial.begin(115200);
-  // delay(200);
+  // Delay so that the switch from Upload to Serial Monitor is done before logging,
+  // only usefull for during development directly after upload.
+  // delay(500);
 
   auto cfg = M5.config();
   cfg.serial_baudrate = 115200;
@@ -830,7 +835,7 @@ void setup() {
   // Register WiFi event handler
   WiFi.onEvent(WiFiEvent);
 
-  // Check IMU (MPU6886 or BMI270)
+  // Check IMU (MPU6886 (Atom Matrix) or BMI270 (Atom Matrix v1.1))
   if (M5.Imu.isEnabled()) {
     logger("MPU6886 or BMI270 initialization successful!", "info");
   } else {
@@ -869,6 +874,10 @@ void setup() {
   // Load from non-volatile memory
   preferences.begin("tally-arbiter", false);
 
+  // added to clear out corrupt prefs
+  // preferences.clear();
+
+  logger("Reading preferences", "info-quiet");
   if (preferences.getString("deviceid").length() > 0) {
     DeviceId = preferences.getString("deviceid");
   }
@@ -1053,7 +1062,17 @@ void loop() {
 
   // Is WiFi reset triggered?
   if (M5.BtnA.pressedFor(5000)) {
+    logger("Erasing Config, restarting", "info");
+
+    // Reset WiFiManager
     wifiManager.resetSettings();
+
+    // Clear preferences
+    // preferences.begin("tally-arbiter", false);
+    // preferences.clear();
+    // preferences.end();
+
+    // Restart
     ESP.restart();
   }
 
