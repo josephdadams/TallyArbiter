@@ -536,13 +536,24 @@ void socket_Reassign(String payload) {
   oldDeviceId = strip_quot(oldDeviceId);
   newDeviceId = strip_quot(newDeviceId);
 
-  String reassignObj = "{\"oldDeviceId\": \"" + oldDeviceId + "\", \"newDeviceId\": \"" + newDeviceId + "\"}";
-  char charReassignObj[1024];
-  strcpy(charReassignObj, reassignObj.c_str());
-  ws_emit("listener_reassign_object", charReassignObj);
-  ws_emit("devices");
+  logger("Reassigning from " + oldDeviceId + " to " + newDeviceId, "info");
+
+  // Clear stale tally state from the previous device immediately so old bus colors do not persist
+  DeviceStates = JSONVar();
+  actualType = "";
+  actualColor = "";
+  actualPriority = 0;
+  prevType = "socket_Reassign"; // Force repaint on next evaluateMode()
+
+  #if TALLY_EXTRA_OUTPUT
+  digitalWrite(led_program, LOW);
+  digitalWrite(led_preview, LOW);
+  digitalWrite(led_aux, LOW);
+  #endif
 
   // Flash 2 times
+  // The following section prevents service of incoming WebSocket packets.
+  // If an issue shorten the delays to 80-120 ms.
   drawNumber(icons[1], alloffcolor);
   delay(200);
   drawNumber(icons[4], readycolor);
@@ -564,6 +575,16 @@ void socket_Reassign(String payload) {
   preferences.putString("deviceid", newDeviceId);
   preferences.end();
   setDeviceName();
+
+  // Notify server of reassignment and request updated device list
+  String reassignObj = "{\"oldDeviceId\": \"" + oldDeviceId + "\", \"newDeviceId\": \"" + newDeviceId + "\"}";
+  char charReassignObj[1024];
+  strcpy(charReassignObj, reassignObj.c_str());
+  ws_emit("listener_reassign_object", charReassignObj);
+  ws_emit("devices");
+
+  // Repaint to idle/off state until the server sends device_states for newDeviceId
+  evaluateMode();
 }
 
 void socket_Flash() {
@@ -612,6 +633,7 @@ void socket_DeviceId(String payload) {
 }
 
 void socket_DeviceStates(String payload) {
+  // logger("Processing device_states for DeviceId " + DeviceId + ": " + payload, "info-quiet");
   DeviceStates = JSON.parse(payload);
   processTallyData();
 }
@@ -651,8 +673,10 @@ void processTallyData() {
   // Sentinel lower than any valid bus priority (priorities are >= 0), so the
   // first active bus encountered always wins the initial comparison below.
   int bestPriority = -1;
+  String targetDeviceJson = "\"" + DeviceId + "\"";
   for (int i = 0; i < DeviceStates.length(); i++) {
-    if (DeviceStates[i]["sources"].length() > 0) {
+    if (JSON.stringify(DeviceStates[i]["deviceId"]) == targetDeviceJson &&
+        DeviceStates[i]["sources"].length() > 0) {
       String busId = JSON.stringify(DeviceStates[i]["busId"]);
       int busPriority = getBusPriorityById(busId);
       // Only adopt this bus's tally if it outranks the highest-priority
@@ -673,6 +697,7 @@ void processTallyData() {
     actualColor = "";
     actualPriority = 0;
   }
+  // logger("processTallyData result -> type: '" + actualType + "', color: '" + actualColor + "', priority: " + String(actualPriority), "info");
   evaluateMode();
 }
 
