@@ -10,7 +10,6 @@
 #include <ArduinoOTA.h>
 #include <ESPmDNS.h>
 #include <Preferences.h>
-
 #define DATA_PIN_LED 27 // NeoPixelArray
 #define NUM_LEDS 25
 
@@ -22,21 +21,21 @@ CRGB leds[NUM_LEDS];
 // Enables the GPIO pinout
 #define TALLY_EXTRA_OUTPUT true
 
-// M5 variables
+//M5 variables
 Preferences preferences;
 
 /* USER CONFIG VARIABLES
     Change the following variables before compiling and sending the code to your device.
 */
 
-// Tally Arbiter Server
+//Tally Arbiter Server
 char tallyarbiter_host[40] = "TALLYARBITERSERVERIPADDRESS";
 char tallyarbiter_port[6] = "4455";
 
-// Set staticIP to 1 if you want the client to use a static IP address. Default is DHCP.
-// Note that addresses entered here will need to be confirmed when WiFi Manager runs on client.
+//Set staticIP to 1 if you want the client to use a static IP address. Default is DHCP.
+//Note that addresses entered here will need to be confirmed when WiFi Manager runs on client.
 //
-// local static IP config:
+//local static IP config:
 #define staticIP 0
 #if staticIP == 1
 IPAddress stationIP = IPAddress(192, 168, 1, 195);
@@ -44,15 +43,15 @@ IPAddress stationGW = IPAddress(192, 168, 1, 1);
 IPAddress stationMask = IPAddress(255, 255, 255, 0);
 #endif
 
-// Local Default Camera Number. Used for local display only - does not impact function. Zero results in a single dot displayed.
+//Local Default Camera Number. Used for local display only - does not impact function. Zero results in a single dot displayed.
 int camNumber = 0;
 
 // Name of the device - the 3 last bytes of the mac address will be appended to create a unique identifier for the server.
 String listenerDeviceName = "m5Atom-";
 
-// M5atom Access Point Password
-// minimum of 8 characters
-// leave empty for open Access Point
+//M5atom Access Point Password
+//minimum of 8 characters
+//leave empty for open Access Point
 const char* AP_password = "";
 
 // Global array to hold rotated numbers
@@ -67,7 +66,7 @@ bool hasPrevRotated = false;
  *
  */
 
-// Tally Arbiter variables
+//Tally Arbiter variables
 SocketIOclient socket;
 WiFiManager wifiManager; // global WiFiManager instance
 
@@ -123,7 +122,7 @@ int alloffcolor[] = {RGB_COLOR_BLACK, RGB_COLOR_BLACK};
 int wificolor[] = {RGB_COLOR_BLACK, RGB_COLOR_BLUE};
 int infocolor[] = {RGB_COLOR_BLACK, RGB_COLOR_ORANGE};
 
-// this is the array that stores the number layout
+//this is the array that stores the number layout
 int number[17][25] = {
   { 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0,
@@ -333,7 +332,6 @@ void logger(String strLog, String strType) {
     Serial.println(strLog);
   }
 }
-
 // Set Device name
 void setDeviceName() {
   for (int i = 0; i < Devices.length(); i++) {
@@ -375,7 +373,7 @@ int hexColorToGrbInt(String hexColor) {
 }
 
 //---------------------------------------------------------------
-// HERE IS THE MAIN LED DRAWING ROUTINE aka drawNumber
+//HERE IS THE MAIN LED DRAWING ROUTINE aka drawNumber
 void drawNumber(int arr[], int colors[]) {
   for (int i = 0; i < NUM_LEDS; i++) {
     leds[i] = grbToCRGB(colors[arr[i]]);
@@ -407,7 +405,7 @@ void evaluateMode() {
       int currColor[] = {backgroundColorhex, numbercolor};
       // debug
       // logger("Current color: " + String(backgroundColorhex), "info");
-      // logger("Current camNumber: " + String(camNumber), "info");
+      //logger("Current camNumber: " + String(camNumber), "info");
 #if SHOW_CAMERA_NUMBER_DURING_PVW_AND_PGM
       // If you want the camera number displayed during Pgm and Pvw, change the variable at the top of the file
       drawNumber(rotatedNumber, currColor);
@@ -453,15 +451,18 @@ void startReconnect() {
 }
 
 void connectToServer() {
+  logger("---------------------------------", "info-quiet");
   logger("Connecting to Tally Arbiter host: " + String(tallyarbiter_host), "info");
   socket.onEvent(socket_event);
   socket.begin(tallyarbiter_host, atol(tallyarbiter_port));
+  logger("---------------------------------", "info-quiet");
 }
 
 // Here are all the socket listen events - messages sent from Tally Arbiter to the M5
 
 void socket_Disconnected(const char * payload, size_t length) {
   logger("Disconnected from server, will try to re-connect: " + String(payload), "info-quiet");
+  //Serial.println("disconnected, going to try to reconnect");
   startReconnect();
 }
 
@@ -530,6 +531,8 @@ void socket_event(socketIOmessageType_t type, uint8_t * payload, size_t length) 
 }
 
 void socket_Reassign(String payload) {
+  logger("Socket Reassign: " + String(payload), "info-quiet");
+  Serial.println(payload);
   String oldDeviceId = payload.substring(0, payload.indexOf(','));
   String newDeviceId = payload.substring(oldDeviceId.length() + 1);
   newDeviceId = newDeviceId.substring(0, newDeviceId.indexOf(','));
@@ -588,14 +591,14 @@ void socket_Reassign(String payload) {
 }
 
 void socket_Flash() {
-  // flash the screen white 3 times
+  //flash the screen white 3 times
   logger("The device flashed.", "info-quiet");
   for (int k = 0; k < 3; k++) {
-    // Matrix Off
+    //Matrix Off
     drawNumber(icons[1], alloffcolor);
     delay(100);
 
-    // Matrix On
+    //Matrix On
     drawNumber(icons[1], flashcolor);
     delay(100);
   }
@@ -608,7 +611,8 @@ void socket_Flash() {
 }
 
 void socket_Connected(const char * payload, size_t length) {
-  logger("Connected to Tally Arbiter server.", "info");
+  logger("---------------------------------", "info-quiet");
+  logger("Connected to Tally Arbiter host: " + String(tallyarbiter_host), "info-quiet");
   logger("DeviceId = " + DeviceId, "info-quiet");
   isReconnecting = false;
   String deviceObj = "{\"deviceId\": \"" + DeviceId + "\", \"listenerType\": \"" + listenerDeviceName + "\", \"canBeReassigned\": true, \"canBeFlashed\": true, \"supportsChat\": false }";
@@ -618,21 +622,25 @@ void socket_Connected(const char * payload, size_t length) {
 }
 
 void socket_BusOptions(String payload) {
+  //logger("Socket Message BusOptions: " + String(payload), "info-quiet");
   BusOptions = JSON.parse(payload);
 }
 
 void socket_Devices(String payload) {
+  //logger("Socket Message Devices: " + String(payload), "info-quiet");
   Devices = JSON.parse(payload);
   setDeviceName();
 }
 
 void socket_DeviceId(String payload) {
+  //logger("Socket Message DeviceId: " + String(payload), "info-quiet");
   // DeviceId = strip_quot(String(payload));
   DeviceId = payload.substring(1, payload.length() - 1);
   setDeviceName();
 }
 
 void socket_DeviceStates(String payload) {
+  //logger("Socket Message DeviceStates: " + String(payload), "VERBOSE");
   // logger("Processing device_states for DeviceId " + DeviceId + ": " + payload, "info-quiet");
   DeviceStates = JSON.parse(payload);
   processTallyData();
@@ -704,7 +712,7 @@ void processTallyData() {
 // A whole ton of WiFiManager stuff, first up, here is the Parameters
 WiFiManagerParameter* custom_taServer;
 WiFiManagerParameter* custom_taPort;
-// WiFiManagerParameter* custom_tashownumbersduringtally;
+//WiFiManagerParameter* custom_tashownumbersduringtally;
 
 void connectToNetwork() {
   // allow for static IP assignment instead of DHCP if stationIP is defined as something other than 0.0.0.0
@@ -717,17 +725,17 @@ void connectToNetwork() {
   WiFi.mode(WIFI_STA); // explicitly set mode, esp defaults to STA+AP
   logger("Connecting to SSID: " + String(WiFi.SSID()), "info");
 
-  // reset settings - wipe credentials for testing
-  // wifiManager.resetSettings();
+  //reset settings - wipe credentials for testing
+  //wifiManager.resetSettings();
 
-  // add TA fields
+  //add TA fields
   custom_taServer = new WiFiManagerParameter("taHostIP", "Tally Arbiter Server", tallyarbiter_host, 40);
   custom_taPort = new WiFiManagerParameter("taHostPort", "Port", tallyarbiter_port, 6);
-  // custom_tashownumbersduringtally = new WiFiManagerParameter("tashownumbersduringtally", "Show Number During Tally (true/false)", SHOW_CAMERA_NUMBER_DURING_PVW_AND_PGM, 6);
+// custom_tashownumbersduringtally = new WiFiManagerParameter("tashownumbersduringtally", "Show Number During Tally (true/false)", SHOW_CAMERA_NUMBER_DURING_PVW_AND_PGM, 6);
 
   wifiManager.addParameter(custom_taServer);
   wifiManager.addParameter(custom_taPort);
-  // wifiManager.addParameter(custom_tashownumbersduringtally);
+  //wifiManager.addParameter(custom_tashownumbersduringtally);
 
   wifiManager.setSaveParamsCallback(saveParamCallback);
 
@@ -746,7 +754,7 @@ void connectToNetwork() {
 
   if (!res) {
     logger("Failed to connect", "error");
-    drawNumber(icons[10], badcolor); // display failed mark
+    drawNumber(icons[10], badcolor); //display failed mark
     // ESP.restart();
   } else {
     // if you get here you have connected to the WiFi
@@ -763,7 +771,7 @@ void connectToNetwork() {
     drawNumber(icons[11], readycolor); // display okay mark
     delay(400);
 
-    // TODO: fix MDNS discovery
+    //TODO: fix MDNS discovery
     /*
     int nrOfServices = MDNS.queryService("tally-arbiter", "tcp");
 
@@ -789,7 +797,7 @@ void connectToNetwork() {
 }
 
 String getParam(String name) {
-  // read parameter from server, for customhtml input
+  //read parameter from server, for customhtml input
   String value;
   if (wifiManager.server->hasArg(name)) {
     value = wifiManager.server->arg(name);
@@ -804,7 +812,7 @@ void saveParamCallback() {
   String str_taPort = getParam("taHostPort");
   // String str_tashownumbersduringtally = getParam("tashownumbersduringtally");
 
-  // saveEEPROM(); // this was commented out as preferences is now being used in place
+  //saveEEPROM(); // this was commented out as preferences is now being used in place
   logger("Saving new TallyArbiter host", "info-quiet");
   logger(str_taHost, "info-quiet");
 
@@ -844,7 +852,7 @@ void WiFiEvent(WiFiEvent_t event) {
 
 void setup() {
   // Delay so that the switch from Upload to Serial Monitor is done before logging,
-  // only usefull for during development directly after upload.
+  // only usefull during development directly after upload.
   // delay(500);
 
   auto cfg = M5.config();
@@ -854,7 +862,7 @@ void setup() {
 
   logger("Initializing M5-Atom (M5Unified).", "info-quiet");
 
-  // Save battery by turning off BlueTooth
+  //Save battery by turning off BlueTooth
   btStop();
 
   // Register WiFi event handler
@@ -869,7 +877,7 @@ void setup() {
 
   // Append last three pairs of MAC to listenerDeviceName
   uint64_t efuseMac = ESP.getEfuseMac();
-  byte mac[6];
+  byte mac[6];              // the MAC address of your Wifi shield
   for (int i = 0; i < 6; i++) {
     mac[i] = (efuseMac >> (8 * i)) & 0xFF;
   }
@@ -919,9 +927,15 @@ void setup() {
     logger("Setting TallyArbiter port as " + newPort, "info-quiet");
     newPort.toCharArray(tallyarbiter_port, 6);
   }
-  camNumber = preferences.getInt("camNumber");
+  camNumber = preferences.getInt("camNumber"); // Get camera from memory
+//    SHOW_CAMERA_NUMBER_DURING_PVW_AND_PGM = preferences.getInt("tashownumbersduringtally"); // Get prefrence for Showing numbers during tally (default false)
 
   preferences.end();
+
+  //debug
+    char message[200]; // Adjust the size as needed
+    sprintf(message, "After the preferences.end TA Host is: %s TA Port is: %s", tallyarbiter_host, tallyarbiter_port);
+    logger(message, "info-quiet");
 
   // Initialize rotatedNumber with current orientation
   float accX = 0, accY = 0, accZ = 0;
@@ -1002,6 +1016,7 @@ void rotate270(int source[25], int dest[25]) {
 
 // Screen Update Routine
 void updateDisplayBasedOnOrientation(float accX, float accY, float accZ) {
+
   // Serial.print("Screen Orientation: ");
   // Serial.print("Accel X: ");
   // Serial.print(accX);
@@ -1077,12 +1092,14 @@ void loop() {
     hasPrevRotated = true;
 
     // Lets get some info sent out the serial connection for debugging
+    logger("---------------------------------", "info-quiet");
     logger("Button Pressed.", "info-quiet");
     logger("M5Atom IP Address: " + WiFi.localIP().toString(), "info-quiet");
     logger("Tally Arbiter Server: " + String(tallyarbiter_host), "info-quiet");
     logger("Device ID: " + String(DeviceId), "info-quiet");
     logger("Device Name: " + String(DeviceName), "info-quiet");
-    logger("M5Atom Number: " + String(camNumber), "info-quiet");
+    logger("M5Atom Cam Number: " + String(camNumber), "info-quiet");
+    logger("---------------------------------", "info-quiet");
   }
 
   // Is WiFi reset triggered?
