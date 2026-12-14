@@ -781,11 +781,17 @@ void saveParamCallback() {
   // saveEEPROM(); // this was commented out as preferences is now being used in place
   logger("Saving new TallyArbiter host", "info-quiet");
   logger(str_taHost, "info-quiet");
+
+  // Update preferences
   preferences.begin("tally-arbiter", false);
   preferences.putString("taHost", str_taHost);
   preferences.putString("taPort", str_taPort);
   preferences.putString("tashownumbersduringtally", str_tashownumbersduringtally);
   preferences.end();
+
+  // Update variables
+  str_taHost.toCharArray(tallyarbiter_host, 40);
+  str_taPort.toCharArray(tallyarbiter_port, 6);
 }
 
 void WiFiEvent(WiFiEvent_t event) {
@@ -814,9 +820,6 @@ void setup() {
   auto cfg = M5.config();
   cfg.serial_baudrate = 115200;
   cfg.internal_imu = true;
-  // cfg.internal_mic = false;
-  // cfg.internal_spk = false;
-  // cfg.internal_rtc = false;
   M5.begin(cfg);
 
   logger("Initializing M5-Atom (M5Unified).", "info-quiet");
