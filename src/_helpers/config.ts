@@ -9,6 +9,7 @@ import { clone } from './clone'
 import { uuidv4 } from './uuid'
 import { addUser } from './auth'
 import { getAppDataFolder } from './appDataFolder'
+import { migrateLinkedBusses } from './linkedBusses'
 
 function getConfigFilePath(): string {
 	const configFolder = getAppDataFolder()
@@ -122,6 +123,7 @@ export function readConfig(): void {
 		...clone(ConfigDefaults),
 		...loadedConfig,
 	}
+	migrateLinkedBusses(currentConfig.devices, currentConfig.bus_options)
 	if (!loadedConfig.uuid || typeof loadedConfig.uuid !== 'string') {
 		logger('Adding an uuid identifier to this server for using MDNS.', 'info-quiet')
 		currentConfig.uuid = uuidv4()
