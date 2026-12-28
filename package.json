@@ -150,7 +150,13 @@
 	"overrides": {
 		"osc": {
 			"ws": "^8.23.0"
-		}
+		},
+		"find-remove": {
+			"rimraf": "^6.1.6"
+		},
+		"minimatch@9": "^11.0.28",
+		"minimatch@10": "^11.0.28",
+		"semver@7": "^7.8.6"
 	},
 	"dependencies": {
 		"@sentry/node": "^11.8.0",

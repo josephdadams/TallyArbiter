@@ -16,19 +16,23 @@
 		"webpack-dev-server": "^5.2.6",
 		"@babel/core": "^7.29.6",
 		"uuid": "^11.1.1",
-		"@hono/node-server": "^2.0.5"
+		"@hono/node-server": "^2.0.5",
+		"@angular-devkit/build-angular": {
+			"terser": "^5.51.4"
+		},
+		"websocket-driver": "^0.8.3"
 	},
 	"dependencies": {
-		"@angular/animations": "22.1.1",
-		"@angular/common": "22.1.1",
-		"@angular/compiler": "22.1.1",
-		"@angular/core": "22.1.1",
-		"@angular/forms": "22.1.1",
-		"@angular/localize": "22.1.1",
-		"@angular/platform-browser": "22.1.1",
-		"@angular/platform-browser-dynamic": "22.1.1",
-		"@angular/router": "22.1.1",
-		"@angular/service-worker": "22.1.1",
+		"@angular/animations": "22.2.7",
+		"@angular/common": "22.2.7",
+		"@angular/compiler": "22.2.7",
+		"@angular/core": "22.2.7",
+		"@angular/forms": "22.2.7",
+		"@angular/localize": "22.2.7",
+		"@angular/platform-browser": "22.2.7",
+		"@angular/platform-browser-dynamic": "22.2.7",
+		"@angular/router": "22.2.7",
+		"@angular/service-worker": "22.2.7",
 		"@fortawesome/fontawesome-free": "^7.3.1",
 		"@ng-bootstrap/ng-bootstrap": "^21.0.0",
 		"@popperjs/core": "^2.11.8",
@@ -44,9 +48,9 @@
 		"tslib": "^2.9.1"
 	},
 	"devDependencies": {
-		"@angular-devkit/build-angular": "22.3.0",
-		"@angular/cli": "22.2.2",
-		"@angular/compiler-cli": "22.1.1",
+		"@angular-devkit/build-angular": "22.3.2",
+		"@angular/cli": "22.3.2",
+		"@angular/compiler-cli": "22.2.7",
 		"@types/jasmine": "~6.0.0",
 		"@types/node": "^26.6.12",
 		"istanbul-lib-instrument": "^6.0.3",
