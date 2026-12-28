@@ -15,22 +15,23 @@ https://shop.m5stack.com/collections/stick-series/products/m5stickc-neofalsh-hat
 
 ## 1. Using a pre-builded version
 
-1. Download an ESP flasher.
-   You can use [esphome-flasher](https://github.com/esphome/esphome-flasher). If you want to use it, go to the [Github page](https://github.com/esphome/esphome-flasher) and download the latest release.
+1. Open Espressif's web flasher, [esptool-js](https://espressif.github.io/esptool-js/), in Chrome or Edge. There is nothing to install.
 2. Go to https://github.com/josephdadams/TallyArbiter/actions/workflows/build-listener-clients.yaml and click on the first element in the list.
    From here, scroll down to the _"Artifacts"_ section and click on _"TallyArbiter-Listener-ESP32-NeoPixel"_.
    Un-zip the downloaded archive.
 3. Plug your board into the computer.
-4. Open the ESP flashed that you downloaded.
-   Select the **right serial port** _(from the "Serial port" list in esphome-flasher)_ and import the device firmware _(clicking on "Browse" in esphome-flasher)_.
-   You should select the file that ends in **.ino.bin**, not the file that ends in _.ino.elf_ or _.ino.partitions.bin_.
-5. Flash the firmware on your board _(clicking "Flash ESP" in esphome-flasher)_.
+4. In the web flasher, under _"Program"_, click _"Connect"_ and choose your board's **serial port**.
+5. Set _"Flash Address"_ to `0x0`, and choose the file that ends in **.ino.merged.bin**.
+   The address matters: this file holds the whole flash image, and the board will not start if it is written anywhere else.
+6. Click _"Program"_ and wait for it to finish, then unplug the board and plug it back in.
+
+**Updating a board that is already set up?** The merged file also erases the saved WiFi and server settings. To keep them, flash the file that ends in **.ino.bin** (not _.ino.merged.bin_) at address `0x10000` instead.
 
 Done! Now your board is running the latest listener client firmware version. Go to the _"Setup your device"_ sections to connect the board to the Tally Arbiter server.
 
 ## 2. Using the Arduino IDE
 
-1. Go to https://docs.m5stack.com/en/arduino/arduino_development follow the instructions under heading "Boards Manager" to install the **ESP32** board package.
+1. Go to https://docs.m5stack.com/en/arduino/arduino_ide and follow the instructions for the Boards Manager to install the **ESP32** board package.
    Under Tools > Board, select an actual **ESP32** board (e.g. "ESP32 Dev Module"). Do **not** select an ESP8266/NodeMCU board — this project depends on `Preferences.h` and `ESPmDNS.h`, which are only bundled with the ESP32 Arduino core.
 2. Open esp32-neopixel-listener.ino in Arduino IDE
 3. In Library Manager install FastLED, SocketIoClient, Arduino_JSON, WebSockets version 2.3.4, WifiManager (by tzapu) and MultiButton
