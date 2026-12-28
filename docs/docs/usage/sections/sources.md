@@ -22,6 +22,7 @@ The following source types are supported:
 - Osee GoStream (experimental)
 - Panasonic AV-HS410
 - Pixelhue Q8
+- RGBlink mini / Feelworld LivePro L1 (experimental)
 - Riedel SimplyLive
 - Roland Smart Tally
 - Roland VR-50HD-MKII
@@ -164,6 +165,16 @@ Leave **Screens** blank to follow every screen, or list the screens that should 
 During a fade, both the outgoing and the incoming inputs are reported on program for as long as the transition lasts. An input fading in is on screen from the moment the fade begins, so its tally lights then rather than when the fade finishes, and an input fading out keeps its tally until the fade is complete. A cut has no such window and takes effect immediately.
 
 Tally reflects whether a layer is enabled rather than whether it is ultimately visible, so an input on an enabled layer that happens to sit behind another layer still reports as on program.
+
+## RGBlink mini / Feelworld LivePro L1 (experimental)
+
+For RGBlink mini switchers and the Feelworld LivePro L1, which uses the same protocol. Other RGBlink mini and Feelworld L models may work too.
+
+This source is **experimental and has not been tested against a real switcher**. If you have one, please [open an issue](https://github.com/josephdadams/TallyArbiter/issues) to report whether it works, and include the model and the firmware version.
+
+You will need the IP address of the switcher, which must be connected to the network rather than by USB. Leave the **Port** blank unless it has been changed from 1000.
+
+Source addresses are `1` to `4`, the input numbers. Only the main program and preview inputs are reported, so the second input of a picture-in-picture does not tally.
 
 ## Riedel SimplyLive
 
