@@ -10,6 +10,7 @@ The following source types are supported:
 
 - Analog Way Livecore Image Processors
 - Analog Way LivePremier / Aquilon
+- AVMATRIX PVS0403U / PVS0402U (experimental)
 - Blackmagic ATEM
 - Blackmagic VideoHub
 - DataVideo IP (DVIP)
@@ -48,6 +49,18 @@ For LivePremier and Aquilon processors (the AWJ platform), running firmware 6.1.
 Program and preview tally are read directly from each input's on-air state, which the device already unions across every screen and aux, so any input routed to program or preview on any output will tally. Note that this reflects routing rather than on-screen visibility: an input assigned to a layer that is currently hidden (for example at zero opacity) still reports as on program or preview, matching what the device's own Web RCS shows.
 
 The device only pushes tally changes, not a snapshot on connect, so an input that is already on program or preview when Tally Arbiter connects will tally on its next program or preview change.
+
+## AVMATRIX PVS0403U / PVS0402U (experimental)
+
+For AVMATRIX PVS0403U and PVS0402U switchers. AVMATRIX's SHARK models use a different protocol and are not supported.
+
+This source is **experimental and has not been tested against a real switcher**. If you have one, please [open an issue](https://github.com/josephdadams/TallyArbiter/issues) to report whether it works, and include the model and the firmware version.
+
+You will need the IP address of the switcher. The switcher always replies to UDP port 19522, so that port must be allowed through the firewall of the Tally Arbiter computer and not be in use by other software there. AVMATRIX's own control software and Companion's AVMATRIX module both use it, so run those on a different computer. You can add more than one of these switchers; they share the port.
+
+Source addresses are `1` to `4` for IN1 to IN4, and `5` for the pattern generator. An input also tallies while it is used in a picture-in-picture, a POP or a key that is on air or in preview. For luma keys and the DSK that is the fill source, not the key source.
+
+During a transition, the incoming input stays on preview until the switcher reports it on program.
 
 ## Blackmagic ATEM
 
