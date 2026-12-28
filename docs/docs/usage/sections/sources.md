@@ -25,6 +25,7 @@ The following source types are supported:
 - Roland VR-50HD-MKII
 - Ross Carbonite/Carbonite Black/Carbonite Black Solo/Carbonite Ultra/Graphite
 - Ross Vision (through GV Contribution Tally Protocol)
+- Sony XVS / MLS-X1 Serial Tally (experimental)
 - StudioCoast VMix
 - TSL 3.1/5.0 UDP/TCP (Ross switchers, Streamstar, FOR-A, etc. - any device that uses the TSL UMD protocol)
 
@@ -157,6 +158,24 @@ You will need the IP address of the Ross Carbonite switcher. Your Carbonite must
 ## Ross Vision (through Contrib Tally)
 
 Some of Ross's older Vision models use the Contribution Tally protocol instead of TSL.
+
+## Sony XVS / MLS-X1 Serial Tally (experimental)
+
+For Sony XVS-9000/8000/7000/6000, XVS-G1 and MLS-X1 switchers. Despite its name, the Serial Tally protocol runs over the network, so no serial cable is involved.
+
+This source is **experimental and has not been tested against a real switcher**. If you have one, please [open an issue](https://github.com/josephdadams/TallyArbiter/issues) to report whether it works.
+
+The switcher most likely needs Sony's Serial Tally license for this to work. We have not been able to confirm this for every model, so check with Sony or your dealer if you are not sure whether yours has it.
+
+You will need the IP address of the switcher and its serial tally port, which is 10010 unless it has been changed. You will also need to choose:
+
+- **Model**, which determines the list of sources offered.
+- **Tally Data Size**, which must match the setting of the same name in the switcher's Serial Tally menu. 128-bit covers sources 1 to 128, and 256-bit covers sources 1 to 256.
+- **Tally Group**, which of the switcher's eight tally groups to follow. To follow more than one, add a source for each.
+
+Red tally is reported as program and green tally as preview. Yellow tally is ignored.
+
+Source addresses are the switcher's source numbers. Names set on the switcher are read when Tally Arbiter connects, and shown together with the default name, for example `Cam 1 (Primary 1)`.
 
 ## StudioCoast VMix
 
