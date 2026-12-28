@@ -37,6 +37,9 @@
 		]
 	},
 	"overrides": {
-		"webpackbar": "^7.0.0"
+		"webpackbar": "^7.0.0",
+		"serialize-javascript": "^7.1.6",
+		"tinypool": "^2.2.0",
+		"websocket-driver": "^0.8.3"
 	}
 }

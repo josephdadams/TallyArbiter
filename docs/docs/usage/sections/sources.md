@@ -19,6 +19,7 @@ The following source types are supported:
 - Newtek Tricaster
 - OBS Studio
 - Open Sound Control (OSC)
+- Osee GoStream (experimental)
 - Panasonic AV-HS410
 - Pixelhue Q8
 - Riedel SimplyLive
@@ -128,6 +129,21 @@ OSC paths must be one of the following:
 The device source address should be sent as an integer or a string. Send one argument of any type (integer, float, or string). If you send multiple arguments, they will be ignored.
 
 Community project: [GPI-to-OSC](https://github.com/simply-Gamic/GPI-to-OSC) converts GPI tally outputs from older/incompatible video switchers into OSC messages using a Raspberry Pi (or ESP32), allowing them to be used as a Tally Arbiter source wirelessly.
+
+## Osee GoStream (experimental)
+
+For Osee GoStream Deck, Duet and Duet 8 switchers.
+
+This source is **experimental and has not been tested against a real switcher**. If you have one, please [open an issue](https://github.com/josephdadams/TallyArbiter/issues) to report whether it works, and include the model, the firmware version and which **Connection** you used.
+
+You will need the IP address of the switcher. Then choose the **Connection**:
+
+- **TCP** uses the switcher's control protocol, on port 19010. Try this first, because other open source projects already use it with GoStream switchers.
+- **UDP** uses the tally protocol that [Osee publishes](https://osee-tech.com/pages/gostream-firmware) for tally light makers, on port 19018. Tally Arbiter also uses UDP ports 19018 and 19019 on its own computer to hear back from the switcher, so both must be allowed through the firewall and not be in use by other software. You can add more than one GoStream switcher; they share these ports.
+
+Leave the **Switcher Port** blank to use the usual port for the connection you chose.
+
+Source addresses are the switcher's source numbers. IN1 to IN4 are `1` to `4`, and IN5 to IN8 (or AUX1 to AUX4) are `4001` to `4004`. If the switcher reports a source that Tally Arbiter does not know, it is added to the list as `Source` and its number.
 
 ## Panasonic AV-HS410
 
