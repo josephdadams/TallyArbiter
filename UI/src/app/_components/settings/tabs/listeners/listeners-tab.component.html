@@ -21,6 +21,23 @@
 <hr class="my-5" />
 <div class="row">
 	<h3>Connected Listeners</h3>
+	<div class="mb-4">
+		<div class="form-check form-switch">
+			<input
+				class="form-check-input"
+				type="checkbox"
+				id="chkReassignAnimationEnabled"
+				[ngModel]="socketService.reassignAnimationEnabled()"
+				(ngModelChange)="socketService.setReassignAnimationEnabled($event)"
+			/>
+			<label class="form-check-label" for="chkReassignAnimationEnabled">Animate Listeners When Reassigned</label>
+		</div>
+		<span class="text-muted mt-3 d-block"
+			>Flashes an ESP32, M5 or TTGO listener when it is reassigned to another device. Turn this off if you reassign
+			listeners during a show. Listeners need firmware that supports this setting. The Flash button is not
+			affected.</span
+		>
+	</div>
 	@if (socketService.listenerClients().length == 0) {
 		<span class="text-muted mt-3">No listeners connected.</span>
 	}

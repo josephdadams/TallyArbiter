@@ -54,6 +54,8 @@ Button (behind screen):
 Single click - Toggle between camera number 1 to 16.
 Long press 5 seconds - reset WiFi credentials.
 
+The listener identifies itself to the server by its MAC address, so it keeps its ID in Tally Arbiter (used by Companion buttons, for example) when it is power cycled. The flash when it is reassigned to another device can be turned off in the server's **Settings > Listeners**. See [Listener Clients](https://github.com/josephdadams/TallyArbiter/blob/HEAD/docs/docs/usage/sections/listener-clients.md#listener-ids) for both.
+
 # Troubleshooting
 
 ### macOS build error

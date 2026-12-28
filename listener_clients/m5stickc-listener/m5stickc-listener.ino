@@ -159,6 +159,10 @@ String LastMessage = "";
 
 //General Variables
 bool networkConnected = false;
+
+// Set by the server. Stays true with a server that does not have the setting.
+bool reassignAnimationEnabled = true;
+
 int currentScreen = 0;                    //0 = Tally Screen, 1 = Settings Screen
 int currentBrightness = startBrightness;  //12 is Max level on m5stickC but 100 on m5stickC-Plus, unknown on m5stickC-Plus2
 
@@ -588,6 +592,7 @@ void socket_event(socketIOmessageType_t type, uint8_t *payload, size_t length) {
       if (eventType == "bus_options") BusOptions = JSON.parse(eventContent);
       if (eventType == "reassign") socket_Reassign(eventContent);
       if (eventType == "flash") socket_Flash();
+      if (eventType == "reassign_animation_enabled") reassignAnimationEnabled = (eventContent != "false");
       if (eventType == "messaging") socket_Messaging(eventContent);
 
       if (eventType == "deviceId") {
@@ -614,10 +619,21 @@ void socket_event(socketIOmessageType_t type, uint8_t *payload, size_t length) {
   }
 }
 
+// The full MAC address, read from efuse so it is the same on every boot. The server
+// uses it to recognise this listener when it reconnects.
+String getInternalId() {
+  uint64_t efuseMac = ESP.getEfuseMac();
+  char internalId[13];
+  snprintf(internalId, sizeof(internalId), "%02X%02X%02X%02X%02X%02X",
+           (uint8_t)efuseMac, (uint8_t)(efuseMac >> 8), (uint8_t)(efuseMac >> 16),
+           (uint8_t)(efuseMac >> 24), (uint8_t)(efuseMac >> 32), (uint8_t)(efuseMac >> 40));
+  return String(internalId);
+}
+
 void socket_Connected(const char *payload, size_t length) {
   logger("Connected to Tally Arbiter server.", "info");
   logger("DeviceId: " + DeviceId, "info-quiet");
-  String deviceObj = "{\"deviceId\": \"" + DeviceId + "\", \"listenerType\": \"" + listenerDeviceName.c_str() + "\", \"canBeReassigned\": true, \"canBeFlashed\": true, \"supportsChat\": true }";
+  String deviceObj = "{\"deviceId\": \"" + DeviceId + "\", \"internalId\": \"" + getInternalId() + "\", \"listenerType\": \"" + listenerDeviceName.c_str() + "\", \"canBeReassigned\": true, \"canBeFlashed\": true, \"supportsChat\": true }";
   char charDeviceObj[1024];
   strcpy(charDeviceObj, deviceObj.c_str());
   ws_emit("listenerclient_connect", charDeviceObj);
@@ -671,19 +687,28 @@ void socket_Reassign(String payload) {
   ws_emit("listener_reassign_object", charReassignObj);
   ws_emit("devices");
 
-  m5_fillScreen(RED);
-  delay(200);
-  m5_fillScreen(TFT_BLACK);
-  delay(200);
-  m5_fillScreen(RED);
-  delay(200);
-  m5_fillScreen(TFT_BLACK);
+  if (reassignAnimationEnabled) {
+    m5_fillScreen(RED);
+    delay(200);
+    m5_fillScreen(TFT_BLACK);
+    delay(200);
+    m5_fillScreen(RED);
+    delay(200);
+    m5_fillScreen(TFT_BLACK);
+  }
 
   logger("newDeviceId: " + newDeviceId, "info-quiet");
   DeviceId = newDeviceId;
   preferences.begin("tally-arbiter", false);
   preferences.putString("deviceid", newDeviceId);
   preferences.end();
+
+  // Forget the previous device's tally and force a repaint, or the screen would stay
+  // as the animation left it when the new device is on the same bus
+  actualType = "";
+  actualColor = "";
+  actualPriority = 0;
+  prevType = "socket_Reassign";
   SetDeviceName();
 
   switch (currentScreen) {
@@ -712,7 +737,8 @@ void processTallyData() {
   bool typeChanged = false;
   int bestPriority = -1;
   for (int i = 0; i < DeviceStates.length(); i++) {
-    if (DeviceStates[i]["sources"].length() > 0) {
+    // After a reassignment the server sends the state of every device, not only this one
+    if (JSON.stringify(DeviceStates[i]["deviceId"]) == "\"" + DeviceId + "\"" && DeviceStates[i]["sources"].length() > 0) {
       String busId = JSON.stringify(DeviceStates[i]["busId"]);
       int busPriority = getBusPriorityById(busId);
       if (busPriority > bestPriority) {

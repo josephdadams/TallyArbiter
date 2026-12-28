@@ -36,6 +36,8 @@ You can monitor your ESP32's status via the Serial Monitor: set speed to 115 200
 5. Go back, then go to the "Configure WiFi" page and set your WiFi credentials. The board should reboot.
 6. If the connection is successful a WiFi animation and a green tick mark will show. If not a red cross will be shown and you can reboot the device to try again.
 
+The listener identifies itself to the server by its MAC address, so it keeps its ID in Tally Arbiter (used by Companion buttons, for example) when it is power cycled. The flash when it is reassigned to another device can be turned off in the server's **Settings > Listeners**. See [Listener Clients](https://github.com/josephdadams/TallyArbiter/blob/HEAD/docs/docs/usage/sections/listener-clients.md#listener-ids) for both.
+
 ## Soldering (Optional)
 
 The NeoPixel-LEDs need to be soldered (or connected via cables) to the ESP32-board for them to light up. GND must connect to GND on the ESP32 board, +5V to +5V or VCC and DIN to the LED_PIN defined in the code (0 by default).

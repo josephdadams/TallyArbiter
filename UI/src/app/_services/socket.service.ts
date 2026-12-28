@@ -76,6 +76,7 @@ export class SocketService {
 	//server-wide chat switch. optimistic default of true so the chat UI isn't hidden
 	//for the moment between page load and the server telling us the real value
 	public readonly chatEnabled = signal(true)
+	public readonly reassignAnimationEnabled = signal(true)
 	public readonly deviceSources = signal<DeviceSource[]>([])
 	public readonly addresses = signal<Addresses>({})
 	public readonly deviceActions = signal<DeviceAction[]>([])
@@ -441,6 +442,9 @@ export class SocketService {
 		this.socket.on('chat_enabled', (value: boolean) => {
 			this.chatEnabled.set(value)
 		})
+		this.socket.on('reassign_animation_enabled', (value: boolean) => {
+			this.reassignAnimationEnabled.set(value)
+		})
 		this.socket.on('PortsInUse', (ports: Port[]) => {
 			this.portsInUse.set(ports)
 		})
@@ -494,6 +498,11 @@ export class SocketService {
 	public setChatEnabled(enabled: boolean) {
 		this.chatEnabled.set(enabled)
 		this.socket.emit('chat_enabled', enabled)
+	}
+
+	public setReassignAnimationEnabled(enabled: boolean) {
+		this.reassignAnimationEnabled.set(enabled)
+		this.socket.emit('reassign_animation_enabled', enabled)
 	}
 
 	public setUpdateCheckEnabled(enabled: boolean) {
