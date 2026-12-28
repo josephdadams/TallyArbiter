@@ -6,6 +6,7 @@ export interface CloudDestinationSocket {
 	host: string
 	port: string
 	key: string
+	useHttps?: boolean
 
 	connected?: boolean
 	error?: boolean

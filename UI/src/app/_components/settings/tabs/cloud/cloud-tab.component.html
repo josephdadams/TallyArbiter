@@ -25,7 +25,12 @@
 					<tbody>
 						@for (cloudDestination of socketService.cloudDestinations(); track cloudDestination.id) {
 							<tr [class.text-success]="cloudDestination.status == 'connected'">
-								<td>{{ cloudDestination.host }}</td>
+								<td>
+									{{ cloudDestination.host }}
+									@if (cloudDestination.useHttps) {
+										<span class="badge bg-success ms-1">HTTPS</span>
+									}
+								</td>
 								<td>{{ cloudDestination.port }}</td>
 								<td>{{ cloudDestination.key }}</td>
 								<td>

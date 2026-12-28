@@ -1413,7 +1413,7 @@ function initialSetup() {
 		logger(`Initiating ${cloud_destinations.length} Cloud Destination Connections.`, 'info')
 
 		for (let i = 0; i < cloud_destinations.length; i++) {
-			logger(`Cloud Destination: ${cloud_destinations[i].host}:${cloud_destinations[i].port}`, 'info-quiet')
+			logger(`Cloud Destination: ${getCloudDestinationUrl(cloud_destinations[i])}`, 'info-quiet')
 			cloud_destinations[i].connected = false
 			StartCloudDestination(cloud_destinations[i].id)
 		}
@@ -2124,6 +2124,12 @@ function StopConnection(sourceId: string) {
 	SourceClients[sourceId]?.exit()
 }
 
+function getCloudDestinationUrl(destination: Pick<CloudDestination, 'host' | 'port' | 'useHttps'>): string {
+	const protocol = destination.useHttps ? 'https' : 'http'
+	const cleanHost = destination.host.replace(/^https?:\/\//i, '').replace(/\/+$/, '')
+	return `${protocol}://${cleanHost}:${destination.port}`
+}
+
 function StartCloudDestination(cloudDestinationId) {
 	let cloud_destination = GetCloudDestinationById(cloudDestinationId)
 
@@ -2133,20 +2139,16 @@ function StartCloudDestination(cloudDestinationId) {
 		host: cloud_destination.host,
 		port: cloud_destination.port,
 		key: cloud_destination.key,
+		useHttps: Boolean(cloud_destination.useHttps),
 	}
 	cloud_destinations_sockets.push(cloudDestinationSocketObj)
 
 	for (let i = 0; i < cloud_destinations_sockets.length; i++) {
 		if (cloud_destinations_sockets[i].id === cloudDestinationId) {
-			logger(
-				`Cloud Destination: ${cloud_destinations_sockets[i].host}:${cloud_destinations_sockets[i].port}  Initiating Connection.`,
-				'info-quiet',
-			)
+			const destinationUrl = getCloudDestinationUrl(cloud_destinations_sockets[i])
+			logger(`Cloud Destination: ${destinationUrl}  Initiating Connection.`, 'info-quiet')
 
-			cloud_destinations_sockets[i].socket = ioClient(
-				'http://' + cloud_destinations_sockets[i].host + ':' + cloud_destinations_sockets[i].port,
-				{ reconnection: true },
-			)
+			cloud_destinations_sockets[i].socket = ioClient(destinationUrl, { reconnection: true })
 
 			cloud_destinations_sockets[i].socket.on('connect', () => {
 				logger(
@@ -2931,9 +2933,10 @@ function TallyArbiter_Delete_Bus_Option(obj: Manage): ManageResponse {
 function TallyArbiter_Add_Cloud_Destination(obj: Manage): ManageResponse {
 	let cloudObj = obj.cloudDestination
 	cloudObj.id = uuidv4()
+	cloudObj.useHttps = Boolean(cloudObj.useHttps)
 	cloud_destinations.push(cloudObj)
 
-	logger(`Cloud Destination Added: ${cloudObj.host}:${cloudObj.port}`, 'info')
+	logger(`Cloud Destination Added: ${getCloudDestinationUrl(cloudObj)}`, 'info')
 
 	StartCloudDestination(cloudObj.id)
 
@@ -2942,12 +2945,14 @@ function TallyArbiter_Add_Cloud_Destination(obj: Manage): ManageResponse {
 
 function TallyArbiter_Edit_Cloud_Destination(obj: Manage): ManageResponse {
 	let cloudObj = obj.cloudDestination
+	cloudObj.useHttps = Boolean(cloudObj.useHttps)
 
 	for (let i = 0; i < cloud_destinations.length; i++) {
 		if (cloud_destinations[i].id === cloudObj.id) {
 			cloud_destinations[i].host = cloudObj.host
 			cloud_destinations[i].port = cloudObj.port
 			cloud_destinations[i].key = cloudObj.key
+			cloud_destinations[i].useHttps = cloudObj.useHttps
 			break
 		}
 	}
@@ -2957,6 +2962,7 @@ function TallyArbiter_Edit_Cloud_Destination(obj: Manage): ManageResponse {
 			cloud_destinations_sockets[i].host = cloudObj.host
 			cloud_destinations_sockets[i].port = cloudObj.port
 			cloud_destinations_sockets[i].key = cloudObj.key
+			cloud_destinations_sockets[i].useHttps = cloudObj.useHttps
 			break
 		}
 	}
@@ -2965,7 +2971,7 @@ function TallyArbiter_Edit_Cloud_Destination(obj: Manage): ManageResponse {
 	StopCloudDestination(cloudObj.id)
 	setTimeout(StartCloudDestination, 1000, cloudObj.id)
 
-	logger(`Cloud Destination Edited: ${cloudObj.host}:${cloudObj.port}`, 'info')
+	logger(`Cloud Destination Edited: ${getCloudDestinationUrl(cloudObj)}`, 'info')
 
 	return { result: 'cloud-destination-edited-successfully' }
 }
