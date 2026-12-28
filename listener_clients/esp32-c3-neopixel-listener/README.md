@@ -16,7 +16,7 @@ https://shop.m5stack.com/collections/stick-series/products/m5stickc-neofalsh-hat
 
 ## Using the Arduino IDE (checked with 2.3.6)
 
-1. Go to https://docs.m5stack.com/en/arduino/arduino_development follow the instructions under heading "Boards Manager"
+1. Go to https://docs.m5stack.com/en/arduino/arduino_ide and follow the instructions for installing the board package with the Boards Manager
 2. Open esp32-c3-neopixel-listener.ino in Arduino IDE
 3. In Library Manager install Arduino_JSON, Adafruit Neopixel, WebSockets (by Markus Sattler), and WifiManager (by tzapu)
 4. Plug your board into the computer
