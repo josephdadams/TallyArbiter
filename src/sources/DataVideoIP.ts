@@ -19,7 +19,7 @@ import net from 'net'
 	'Models supported: SE-650, SE-700, SE-1200MU/HS-1300',
 	[
 		{ fieldName: 'ip', fieldLabel: 'IP Address', fieldType: 'text' },
-		{ fieldName: 'port', fieldLabel: 'Realtime Port (0 for autodetect)', fieldType: 'port', optional: true },
+		{ fieldName: 'port', fieldLabel: 'Realtime Port (0 for autodetect)', fieldType: 'number', optional: true },
 	],
 	[
 		{ bus: 'key1', name: 'Key 1' },

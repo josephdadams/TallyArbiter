@@ -35,7 +35,7 @@ const LivecoreDeviceNames: Record<string, string> = {
 	'Standard port is 10600. Source addresses are the input number.',
 	[
 		{ fieldName: 'ip', fieldLabel: 'IP Address', fieldType: 'text' },
-		{ fieldName: 'port', fieldLabel: 'Port', fieldType: 'port' },
+		{ fieldName: 'port', fieldLabel: 'Port', fieldType: 'number' },
 	],
 )
 export class AWLivecoreSource extends TallyInput {
