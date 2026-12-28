@@ -1,0 +1,47 @@
+name: Server Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  server-test:
+    name: Server Tests (Node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Node 22 is the oldest major version that package.json's engines field allows.
+    # Each version reports its own result, so one failing does not cancel the other.
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [22, 24]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build server
+        run: npm run build
+
+      # The tests import .ts files directly, which needs Node 22.18 or later.
+      # Keep the glob: Node 24 fails when it is given the bare test/ directory.
+      - name: Run server tests
+        run: node --test 'test/*.test.mjs'
+
+      # Starts bin/tallyarbiter rather than dist/index.js, because the published
+      # command can break while the server itself is fine (issue 1188).
+      - name: Check that the CLI starts
+        run: node scripts/smoke-test-cli.js
