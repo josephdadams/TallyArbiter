@@ -44,7 +44,7 @@
 		"nosleep.js": "^0.12.0",
 		"rxjs": "~7.8.1",
 		"socket.io-client": "^4.8.4",
-		"sweetalert2": "^11.26.28",
+		"sweetalert2": "^11.26.29",
 		"tslib": "^2.9.1"
 	},
 	"devDependencies": {
