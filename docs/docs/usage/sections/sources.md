@@ -14,6 +14,7 @@ The following source types are supported:
 - Blackmagic VideoHub
 - DataVideo IP (DVIP)
 - Grass Valley Contribution Tally
+- Grass Valley K-Frame Ethernet Tally (experimental)
 - Incoming Webhook
 - Newtek Tricaster
 - OBS Studio
@@ -66,6 +67,16 @@ Source addresses are the input number. Alongside Preview and Program, this sourc
 ## Grass Valley Contribution Tally
 
 It's an older protocol sir, but it checks out. Any Grass Valley switcher that uses this protocol. Choose whether the data is arriving via TCP or UDP, and the port you are sending data on.
+
+## Grass Valley K-Frame Ethernet Tally (experimental)
+
+For Grass Valley K-Frame switchers, using the GV Ethernet Tally Protocol (ETP). Tally Arbiter connects to the frame, so the frame must be set up to send Ethernet tally to the IP address of the Tally Arbiter server.
+
+This source is **experimental**. It worked against a K-Frame emulator, but tally was sometimes missing on a real frame when keys were in use. That has since been worked on but not confirmed on a real frame, so check every camera and key before relying on it, and please [open an issue](https://github.com/josephdadams/TallyArbiter/issues) to report how it goes.
+
+You will need the IP address of the frame and its Ethernet tally port, which is 2012 unless it has been changed. Then choose the **Suite**, the **ME to Monitor**, and the output busses to treat as **Program** and **Preview**. To follow more than one ME, add a source for each.
+
+Source addresses are the frame's engineering source numbers. A source is matched to its engineering source by name, so a source whose logical name differs from its engineering name will not tally.
 
 ## Incoming Webhook
 
