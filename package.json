@@ -162,7 +162,6 @@
 		"compression": "^1.7.4",
 		"dotenv": "^18.0.8",
 		"electron-updater": "^6.3.0",
-		"esm": "^3.2.25",
 		"express": "^5.2.1",
 		"find-package-json": "^1.2.0",
 		"find-remove": "^5.1.1",
