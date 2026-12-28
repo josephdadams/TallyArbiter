@@ -6,11 +6,25 @@ sidebar_position: 3
 
 In addition to the multiple output action types that can be used to trigger any number of remote devices for a tally state, Tally Arbiter also supports "listener clients": devices and software that open websocket connections to the Tally Arbiter server and can receive data in real time to utilize tally information.
 
-All connected listener clients are tracked and listed in the Settings page. You can "flash" a particular listener by clicking the Flash button next to it in the list. This is useful if you need to get the operator's attention or determine which listener is which. You can also reassign the listener to receive tally information of another Device at any time using the Tally Arbiter interface.
+All connected listener clients are tracked and listed on **Settings > Listeners**.
+
+![The Listeners tab of the settings page, showing the Enable Chat switch, three connected web listeners with Flash buttons and device pickers, and the TSL Clients section](/img/ui/settings-listeners.png)
+
+You can "flash" a particular listener by clicking the Flash button next to it in the list. This is useful if you need to get the operator's attention or determine which listener is which. The **Device** column is a drop-down, so you can reassign a listener to a different Device at any time without touching the device itself — handy when a camera is swapped mid-show and the tally light has to follow.
 
 ## Using a web page for tally output
 
-Navigate to `/tally` on the Tally Arbiter server in your browser and select a Device from the list. As long as the page remains connected to the system, it will display tally data (Preview, Program, Preview+Program, Clear) in real time. Web clients can also send/receive messages with the Producer, like a chat room.
+Navigate to `/tally` on the Tally Arbiter server in your browser and select a Device from the list.
+
+![The tally view's device picker, listing the five configured devices as cards with a chat toggle underneath](/img/ui/tally-device-list.png)
+
+As long as the page remains connected to the system, it will display tally data (Preview, Program, Preview+Program, Clear) in real time, filling the whole screen in that bus's colour so it reads from across a studio.
+
+![A web tally page in Program, filling the screen in red with the device name and description, and the chat panel below](/img/ui/tally-program.png)
+
+![The same page in Preview, filling the screen in green](/img/ui/tally-preview.png)
+
+Web clients can also send/receive messages with the Producer, like a chat room; that is the panel at the bottom of each shot above.
 
 **You can also go to `/#/tally/9fe2efd9a` (replace `9fe2efd9a` with your actual DeviceId) and auto load the page to that Device without having to choose it from the list.**
 
@@ -28,7 +42,14 @@ The per-page `?chat=false` described above still works as a local override: it h
 
 ## Viewing all tally data
 
-Navigate to `/producer` on the Tally Arbiter server in your browser to view all Devices and their current states. This information is also available in the Settings GUI but is displayed in a minimal fashion here for in-service viewing. Messages can be sent and received to supported clients.
+Navigate to `/producer` on the Tally Arbiter server in your browser to view all Devices and their current states. This information is also available in the Settings GUI but is displayed in a minimal fashion here for in-service viewing.
+
+![The Producer page, with a card per device showing its current bus, a list of connected clients with Flash buttons, and the chat panel](/img/ui/producer.png)
+
+Each Device gets a card showing the bus it is currently on, and a badge counting the listener clients watching it — so a camera whose tally light has dropped off the network is visible here before the operator notices. The **Clients** table below lists every connected listener with its IP and type, and the same Flash button as the settings page. The filter box at the top is worth knowing about once you are past a dozen Devices.
+
+Messages can be sent and received to supported clients from the chat panel on the right.
+
 **This page is restricted by a username and password. On a new installation the username is `producer` and the password is `12345`, but that password only works for the first sign-in — Tally Arbiter then asks the producer to choose their own before the page will load.** On an upgraded installation the existing password keeps working.
 
 ## Using an M5StickC for tally output
@@ -57,7 +78,58 @@ Tally Arbiter supports the use of Pimoroni Blinkt! lights connected to a Raspber
 
 ## Using a Relay for contact-closure systems
 
-Many Camera CCUs and other devices support incoming tally via contact closure. A remote listening script that can trigger USB relays is available with the separate repository, [Tally Arbiter Relay Listener](https://github.com/josephdadams/TallyArbiter/tree/HEAD/listener_clients/relay-listener). For installation and use instructions, please check out that repository's [readme](https://github.com/josephdadams/TallyArbiter/blob/HEAD/listener_clients/relay-listener/README.md).
+Many Camera CCUs and other devices support incoming tally via contact closure. A remote listening script that can trigger USB relays is available with the separate repository, [Tally Arbiter Relay Listener](https://github.com/josephdadams/TallyArbiter/tree/HEAD/listener_clients/relay-listener). For installation and use instructions, please check out that repository's [readme](https://github.com/josephdadams/TallyArbiter/blob/HEAD/listener_clients/relay-listener/README.md). It is designed to run on a Raspberry Pi Zero 2 W, which keeps the cost of a contact-closure tally feed low.
+
+### Checking the relays from a browser
+
+The relay listener serves a small web page from its own process, so a headless Pi can be checked and reconfigured from a browser instead of an SSH session. With the listener running, open `http://<the-pi>:5555`:
+
+![The relay listener web interface, showing two USB relay boards, the relay group editor, and the Tally Arbiter server address](/img/relay-listener/web-interface.png)
+
+The page is served by the listener itself, so everything on it is the live state of the running process. Tally changes appear as they arrive, without a reload. The server address in the header links through to Tally Arbiter's own web interface, so a relay that looks wrong is one click away from the Device driving it.
+
+The **Relays** section lists every board that was detected, with its product name, serial number, channel count, and the state of each channel:
+
+![The Relays section, showing relay 1 and relay 4 on in red with their mapped device and bus, and unmapped relays greyed out](/img/relay-listener/web-interface-relays.png)
+
+Each relay shows the Device and bus it is mapped to, or `not mapped` if no relay group claims it. The states are read back from the board's own state register rather than assumed from what the listener wrote, so a relay that accepted a write but did not physically switch shows up here as the hardware reports it. Clicking a relay pulses it for 1.5 seconds and reports whether the board confirmed the change, which is the same check `npm run test-relays` performs from the command line — useful for working out which physical channel you are wired into without counting terminals on the board.
+
+A board that is listed as simulated is the listener telling you it found no hardware at all. That is almost always a permissions problem rather than a wiring one; the `udev` rule in the [readme](https://github.com/josephdadams/TallyArbiter/blob/HEAD/listener_clients/relay-listener/README.md) is what fixes it.
+
+### Editing relay groups without a restart
+
+**Relay groups** maps relays to Devices. Because the listener is connected to Tally Arbiter, it reads the Device list back from the server, so you pick Devices by name instead of copying id strings out of the Settings page, and the bus types offered are the ones your server actually has — `aux` busses included.
+
+Saving rewrites `config_relays.json` on the Pi and re-registers with Tally Arbiter immediately. A change to the **Tally Arbiter server** address is the one exception: it is written to the file right away, but the listener has to restart before it connects anywhere new.
+
+### Turning the web interface on and off
+
+It is enabled by default. The settings live in `config_relays.json`:
+
+```javascript
+"web_ui": {
+	"enabled": true,
+	"port": 5555,
+	"bind": "0.0.0.0"
+}
+```
+
+- `enabled`: set to `false` to turn the web interface off entirely.
+- `port`: defaults to `5555`.
+- `bind`: defaults to `0.0.0.0`, so the page is reachable from other machines on the network. Set it to `127.0.0.1` to allow only local connections.
+
+:::warning
+**There is no password on this page.** Anyone who can reach the port can switch your relays and change the listener's configuration. Keep it on a trusted VLAN, or set `bind` to `127.0.0.1` and reach it through an SSH tunnel:
+
+```bash
+ssh -L 5555:localhost:5555 technician@the-pi
+```
+
+:::
+
+### Keeping a Pi up to date
+
+The install instructions move the relay listener out of a clone of this repository and delete the rest, so the folder on the Pi is not a git checkout and `git pull` will not update it. The [Updating section of the readme](https://github.com/josephdadams/TallyArbiter/blob/HEAD/listener_clients/relay-listener/README.md#updating) gives the commands for replacing the code in place while keeping `config_relays.json` and the `clientUUID` the server uses to recognise the listener.
 
 ## Using a GPO output
 

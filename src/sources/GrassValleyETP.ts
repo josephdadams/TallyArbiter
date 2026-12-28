@@ -3,6 +3,9 @@
  * --------------------------------------------------------
  * Protocol: GV Ethernet Tally Protocol (ETP), XML messages over TCP.
  *
+ * EXPERIMENTAL: this worked against the K-Frame emulator, but was inconsistent on a real frame,
+ * and has not been confirmed on one since.
+ *
  * What this implementation does:
  *  - Connects to the K-Frame over TCP (default port 2012).
  *  - Sends an Authentication-Request (<ETP><Authentication-Request>...) subscribing to Suite=All.
@@ -26,23 +29,24 @@
  * Note: heartbeat is fixed at 5000 ms (lift to config if a frame needs a different cadence).
  */
 
-import { device_sources, logger } from '..'
+import findPackageJson from 'find-package-json'
+import net from 'net'
+import xml2js from 'xml2js'
+import { logger } from '..'
 import { RegisterTallyInput } from '../_decorators/RegisterTallyInput.decorator'
 import { Source } from '../_models/Source'
 import { TallyInput } from './_Source'
 import { TallyInputConfigField } from '../_types/TallyInputConfigField'
-import net from 'net'
-import xml2js from 'xml2js'
 
-import path from 'path'
-import fs from 'fs'
-
-import { version } from '../../package.json'
+// Read at runtime rather than imported: importing a file from outside src/ makes tsc nest the
+// whole build under dist/src, where nothing that starts Tally Arbiter would find it.
+const version = findPackageJson(__dirname).next()?.value?.version || 'unknown'
 
 /** TA config fields shown in the UI for this source type. */
 const GV_ETP_FIELDS: TallyInputConfigField[] = [
 	{ fieldName: 'ip', fieldLabel: 'K-Frame IP Address', fieldType: 'text' },
-	{ fieldName: 'port', fieldLabel: 'TCP Port (default 2012)', fieldType: 'port' },
+	// 'number', not 'port': this is a remote port we connect to, not a local one we bind.
+	{ fieldName: 'port', fieldLabel: 'TCP Port (default 2012)', fieldType: 'number', optional: true },
 	{
 		fieldName: 'suite',
 		fieldLabel: 'Suite Number',
@@ -93,10 +97,15 @@ const GV_ETP_FIELDS: TallyInputConfigField[] = [
 	},
 ]
 
-@RegisterTallyInput('f15e43b1', 'Grass Valley K-Frame (ETP)', 'GV Ethernet Tally Protocol', GV_ETP_FIELDS)
+@RegisterTallyInput(
+	'f15e43b1',
+	'Grass Valley K-Frame Ethernet Tally (EXPERIMENTAL)',
+	'Uses the GV Ethernet Tally Protocol (ETP). Not yet confirmed on a real K-Frame, so check every camera and key before relying on it.',
+	GV_ETP_FIELDS,
+)
 export class GrassValleyETP extends TallyInput {
 	/** Raw TCP socket to the K-Frame */
-	private client: net.Socket
+	private client: net.Socket | undefined
 
 	/** TCP port (defaults to 2012) */
 	private port: number
@@ -122,9 +131,7 @@ export class GrassValleyETP extends TallyInput {
 	// Cache of last received VPEOutputContribution for re-application on input changes
 	private lastVpeOutputContribution: any = null
 
-	// map logical sources to engineering sources
-	private logicalToEngineeringMap = new Map<string, string>() // logical ID → ENG ID
-	private engineeringSourceMap: Map<string, string> = new Map()
+	private engineeringSourceMap: Map<string, string> = new Map() // name → ENG ID
 
 	/** Fixed heartbeat timer handle (5000ms) */
 	private heartbeatTimer?: NodeJS.Timeout
@@ -132,44 +139,63 @@ export class GrassValleyETP extends TallyInput {
 	constructor(source: Source) {
 		super(source)
 
-		this.client = new net.Socket()
-		this.port = Number(source.data.port || 2012)
-
-		this.suite = source.data.suite || '1'
-		this.me = source.data.me || 'PGM'
-		this.pgm_bus = source.data.pgm_bus || 'PgmA'
-		this.pvw_bus = source.data.pvw_bus || 'PvwA'
-
-		this.logicalSourceMap = new Map()
-		this.vpeInputContributions = new Map()
-
-		this.client.on('connect', () => {
-			logger(`Source: ${source.name}  Grass Valley ETP connected`, 'info-quiet')
-			this.connected.next(true)
-			this.sendAuthenticationRequest() // "Hello", ask for Suite=All
-			this.startHeartbeat() // fixed 5s heartbeat
-		})
-
-		this.client.on('data', (data: Buffer) => {
-			this.rxBuf += safeAscii(data.toString('utf8'))
-			this.consumeFrames() // try to extract and handle complete <ETP>...</ETP> messages
-		})
-
-		this.client.on('close', () => {
-			this.connected.next(false)
-			this.stopHeartbeat()
-		})
-
-		this.client.on('error', (err) => {
-			logger(`Source: ${source.name}  ETP TCP error: ${err}`, 'error')
-		})
-
 		this.connect()
 	}
 
 	/** Open/renew the TCP connection */
 	private connect(): void {
-		this.client.connect({ port: this.port, host: this.source.data.ip })
+		this.disconnect()
+
+		// Read on every connect, because editing a source keeps this instance and reconnects it.
+		const data = this.source.data
+		this.port = Number(data.port) || 2012
+		this.suite = data.suite || '1'
+		this.me = data.me || 'PGM'
+		this.pgm_bus = data.pgm_bus || 'PgmA'
+		this.pvw_bus = data.pvw_bus || 'PvwA'
+
+		// A new session starts with everything sent again, so nothing carries over from the last.
+		this.rxBuf = ''
+		this.logicalSourceMap.clear()
+		this.engineeringSourceMap.clear()
+		this.vpeInputContributions.clear()
+		this.lastVpeOutputContribution = null
+
+		const client = new net.Socket()
+		this.client = client
+		client.setEncoding('utf8') // keeps a character split across two packets intact
+
+		client.on('connect', () => {
+			this.connected.next(true)
+			this.sendAuthenticationRequest() // "Hello", ask for Suite=All
+			this.startHeartbeat() // fixed 5s heartbeat
+		})
+
+		client.on('data', (data) => {
+			this.rxBuf += safeAscii(data.toString())
+			this.consumeFrames() // try to extract and handle complete <ETP>...</ETP> messages
+		})
+
+		client.on('close', () => {
+			if (this.client !== client) return // a socket we already replaced or closed
+			this.disconnect()
+			this.connected.next(false)
+		})
+
+		client.on('error', (err) => {
+			logger(`Source: ${this.source.name}  ETP TCP error: ${err}`, 'error')
+		})
+
+		client.connect({ port: this.port, host: data.ip })
+	}
+
+	private disconnect(): void {
+		this.stopHeartbeat()
+		const client = this.client
+		this.client = undefined
+		client?.removeAllListeners('connect')
+		client?.removeAllListeners('data')
+		client?.destroy()
 	}
 
 	/** TA calls this when it wants us to try again */
@@ -180,13 +206,9 @@ export class GrassValleyETP extends TallyInput {
 	/** Graceful shutdown from TA */
 	public exit(): void {
 		super.exit()
-		this.stopHeartbeat()
-		try {
-			this.client.end()
-		} catch {}
-		try {
-			this.client.destroy()
-		} catch {}
+		clearTimeout(this.reconnectTimeout)
+		this.disconnect()
+		this.connected.next(false)
 	}
 
 	/* ====================================================================== */
@@ -197,7 +219,6 @@ export class GrassValleyETP extends TallyInput {
 	 *  Suite is hardcoded to "All" per your preference (more data, simpler config).
 	 */
 	private sendAuthenticationRequest(): void {
-		console.log('Sending Authentication-Request to K-Frame')
 		const xml =
 			`<ETP><Authentication-Request>` +
 			`<Protocol>GV Ethernet Tally</Protocol>` + // key string: server will respond with Authentication
@@ -207,14 +228,14 @@ export class GrassValleyETP extends TallyInput {
 			`<Suite>All</Suite>` + // important: subscribe to ALL suites
 			`</Authentication-Request></ETP>`
 
-		this.client.write(xml)
+		this.client?.write(xml)
 	}
 
 	/** Begin fixed 5s heartbeat (keepalive) and also be ready to reply to Heartbeat-Request */
 	private startHeartbeat(): void {
 		this.stopHeartbeat()
 		this.heartbeatTimer = setInterval(() => {
-			this.client.write(`<ETP><Heartbeat/></ETP>`)
+			this.client?.write(`<ETP><Heartbeat/></ETP>`)
 		}, 5000)
 	}
 
@@ -268,7 +289,7 @@ export class GrassValleyETP extends TallyInput {
 	/* ====================================================================== */
 
 	/**
-	 * Parse one <ETP>...</ETP> frame and dispatch based on the first known child element.
+	 * Parse one <ETP>...</ETP> frame and dispatch each known child element.
 	 * Uses xml2js with explicitArray to normalize shapes and keep simple.
 	 */
 	private handleEtpFrame(xmlStr: string): void {
@@ -279,48 +300,15 @@ export class GrassValleyETP extends TallyInput {
 			const etp = obj['ETP']
 			if (!etp) return
 
-			const tag = pickKnownTag(etp, [
-				'Authentication', // server banner acknowledging our Authentication-Request
-				'Authentication-Request', // (we never expect to receive this; client sends it)
-				'Heartbeat', // server heartbeat (rare); can ignore
-				'Heartbeat-Request', // server asks for heartbeat → respond with <Heartbeat/>
-				'LogicalSourceMap', // id/name list of logical sources
-				'EngineeringSourceMap', // id/name list of engineering sources (used as TA addresses)
-				'VPEInputContribution', // maps VPE input names (Bkgd/Key fills/cuts) → logical sources
-				'VPEOutputContribution', // which VPE inputs contribute to outputs (PgmA/PvwA etc.)
-			])
-			if (!tag) {
-				return
+			if (Object.prototype.hasOwnProperty.call(etp, 'Heartbeat-Request')) {
+				this.client?.write(`<ETP><Heartbeat/></ETP>`)
 			}
 
-			switch (tag) {
-				case 'Heartbeat-Request':
-					this.client.write(`<ETP><Heartbeat/></ETP>`)
-					break
-
-				case 'Authentication':
-					console.log('ETP Authentication received')
-					break
-
-				case 'LogicalSourceMap':
-					this.applyLogicalSourceMap(etp['LogicalSourceMap'][0])
-					break
-
-				case 'EngineeringSourceMap':
-					this.applyEngineeringSourceMap(etp['EngineeringSourceMap'][0])
-					break
-
-				case 'VPEInputContribution':
-					this.applyVpeInputContribution(etp['VPEInputContribution'][0])
-					break
-
-				case 'VPEOutputContribution':
-					this.applyVpeOutputContribution(etp['VPEOutputContribution'][0])
-					break
-
-				default:
-					break
-			}
+			// Names and inputs first, so that the outputs are resolved against current ones.
+			for (const node of toArray(etp['LogicalSourceMap'])) this.applyLogicalSourceMap(node)
+			for (const node of toArray(etp['EngineeringSourceMap'])) this.applyEngineeringSourceMap(node)
+			for (const node of toArray(etp['VPEInputContribution'])) this.applyVpeInputContribution(node)
+			for (const node of toArray(etp['VPEOutputContribution'])) this.applyVpeOutputContribution(node)
 		})
 	}
 
@@ -329,10 +317,10 @@ export class GrassValleyETP extends TallyInput {
 	/* ====================================================================== */
 
 	private applyLogicalSourceMap(node: any): void {
-		const rows = toArray(node.LogSrc)
+		const rows = toArray(node?.LogSrc)
 
 		// Only apply if this is our suite
-		const suite = node.$.Suite || '1'
+		const suite = node?.$?.Suite || '1'
 
 		if (suite !== this.suite) {
 			return
@@ -345,12 +333,15 @@ export class GrassValleyETP extends TallyInput {
 			const name = (r?.Name?.[0] ?? '').toString()
 			this.logicalSourceMap.set(logicalId, name || logicalId)
 		}
+
+		this.reapplyOutputs()
 	}
 
 	private applyEngineeringSourceMap(node: any): void {
-		const rows = toArray(node.EngSrc)
+		const rows = toArray(node?.EngSrc)
 
 		this.engineeringSourceMap.clear()
+		const addresses = new Map<string, string>()
 
 		for (const r of rows) {
 			const engId = r?.$?.ID?.toString()
@@ -361,27 +352,21 @@ export class GrassValleyETP extends TallyInput {
 			this.engineeringSourceMap.set(name, engId)
 
 			// UI: show only ENG-based addresses
-			this.removeAddress(engId)
-			this.addAddress(`${engId} - ${name}`, engId)
+			addresses.set(engId, `${engId} - ${name}`)
 		}
 
-		// Sort by ENG ID (numerically if possible)
+		// Published as one list, because every change to it is broadcast in full.
 		this.addresses.next(
-			this.addresses.value.sort((a, b) => {
-				const aNum = parseInt(a.address)
-				const bNum = parseInt(b.address)
-
-				if (isNaN(aNum) || isNaN(bNum)) {
-					return a.address.localeCompare(b.address)
-				} else {
-					return aNum - bNum
-				}
-			}),
+			[...addresses]
+				.map(([address, label]) => ({ address, label }))
+				.sort((a, b) => a.address.localeCompare(b.address, undefined, { numeric: true })),
 		)
+
+		this.reapplyOutputs()
 	}
 
 	private applyVpeInputContribution(node: any): void {
-		const suite = node.$.Suite || '1'
+		const suite = node?.$?.Suite || '1'
 
 		if (suite !== this.suite) {
 			return
@@ -405,33 +390,32 @@ export class GrassValleyETP extends TallyInput {
 			return
 		}
 
-		console.log(`[ETP] Applying VPEInputContribution for selected Suite/ME: ${this.suite} / ${this.me}`)
-
-		this.vpeInputContributions.clear()
-
-		//loop through myVpe.Input which is an array and get the assigned source to each particular bus like key1-fill, bkgdA, etc.
+		// Updated in place, not cleared first: if the frame sends only the inputs that changed,
+		// clearing would forget the background and other keys, and drop their tally.
 		for (const input of toArray(myVpe.Input)) {
-			const sourceId = String(input?._ || '')
+			const sourceId = textOf(input)
 			const inputName = input?.$?.Name || ''
+			if (!inputName) continue
 
-			if (!sourceId || !inputName) continue
-
-			this.vpeInputContributions.set(inputName, sourceId)
-
-			const sourceLabel = this.logicalSourceMap.get(sourceId) || sourceId
-
-			console.log(`[ETP][InputMap] ${inputName} → ${sourceId} (${sourceLabel})`)
+			if (sourceId) {
+				this.vpeInputContributions.set(inputName, sourceId)
+			} else {
+				this.vpeInputContributions.delete(inputName)
+			}
 		}
 
-		// Recalculate tally if we have a previous output frame
+		this.reapplyOutputs()
+	}
+
+	/** Work tally out again from the last outputs we were sent, after something they rely on changed */
+	private reapplyOutputs(): void {
 		if (this.lastVpeOutputContribution) {
-			console.log('[ETP] Re-applying cached VPEOutputContribution')
 			this.applyVpeOutputContribution(this.lastVpeOutputContribution)
 		}
 	}
 
 	private applyVpeOutputContribution(node: any): void {
-		const suite = node.$.Suite || '1'
+		const suite = node?.$?.Suite || '1'
 
 		if (suite !== this.suite) {
 			return
@@ -453,74 +437,39 @@ export class GrassValleyETP extends TallyInput {
 			return
 		}
 
-		console.log(`[ETP] Applying VPEOutputContribution for selected Suite/ME: ${this.suite} / ${this.me}`)
 		this.lastVpeOutputContribution = node // Cache for later use by input handler
 
-		const outputs = toArray(myVpe.Output)
+		const program = new Set<string>()
+		const preview = new Set<string>()
 
-		const addressPGM = new Set<string>()
-		const addressPVW = new Set<string>()
-
-		for (const out of outputs) {
+		for (const out of toArray(myVpe.Output)) {
 			const outName = out?.$?.Name || ''
-			const inputNames: string[] = toArray(out?.Input).map((i) => i || '')
-
-			if (outName === this.pgm_bus) {
-				for (const inputName of inputNames) {
-					const sourceId = this.vpeInputContributions.get(inputName)
-					const engName = this.logicalSourceMap.get(sourceId)
-					if (sourceId) {
-						const engId = this.engineeringSourceMap.get(engName)
-						if (engId) {
-							console.log(`[ETP][PGM] ${inputName} → ${sourceId} (Engineering Name: ${engName} (${engId}))`)
-							addressPGM.add(engId)
-						}
-					}
-				}
-			}
-
-			if (outName === this.pvw_bus) {
-				for (const inputName of inputNames) {
-					const sourceId = this.vpeInputContributions.get(inputName)
-					const engName = this.logicalSourceMap.get(sourceId)
-					if (sourceId) {
-						const engId = this.engineeringSourceMap.get(engName)
-						if (engId) {
-							console.log(`[ETP][PVW] ${inputName} → ${sourceId} (Engineering Name: ${engName} (${engId}))`)
-							addressPVW.add(engId)
-						}
-					}
-				}
-			}
+			const inputNames = toArray(out?.Input).map(textOf)
+			if (outName === this.pgm_bus) this.resolveSources(inputNames, program)
+			if (outName === this.pvw_bus) this.resolveSources(inputNames, preview)
 		}
 
-		console.log('[ETP] Final Program sources:', Array.from(addressPGM))
-		console.log('[ETP] Final Preview sources:', Array.from(addressPVW))
+		logger(
+			`Source: ${this.source.name}  ETP program: ${[...program].join(', ') || 'none'}; preview: ${[...preview].join(', ') || 'none'}.`,
+			'info-quiet',
+		)
 
-		const busIdPGM = '334e4eda'
-		const busIdPVW = 'e393251c'
-
-		for (const ds of device_sources) {
-			if (ds.sourceId !== this.source.id) continue
-
-			const addr = String(ds.address)
-			const isPGM = addressPGM.has(addr)
-			const isPVW = addressPVW.has(addr)
-
-			if (isPGM) {
-				this.addBusToAddress(addr, busIdPGM)
-			} else {
-				this.removeBusFromAddress(addr, busIdPGM)
-			}
-
-			if (isPVW) {
-				this.addBusToAddress(addr, busIdPVW)
-			} else {
-				this.removeBusFromAddress(addr, busIdPVW)
-			}
-		}
-
+		// Taken as the full state of the ME, so anything not in it has gone off air.
+		this.removeBusFromAllAddresses('program')
+		this.removeBusFromAllAddresses('preview')
+		for (const address of program) this.addBusToAddress(address, 'program')
+		for (const address of preview) this.addBusToAddress(address, 'preview')
 		this.sendTallyData()
+	}
+
+	/** Follow VPE inputs (BkgdA, Key1-fill...) to logical sources, then by name to engineering ids */
+	private resolveSources(inputNames: string[], into: Set<string>): void {
+		for (const inputName of inputNames) {
+			const sourceId = this.vpeInputContributions.get(inputName)
+			if (!sourceId) continue
+			const engId = this.engineeringSourceMap.get(this.logicalSourceMap.get(sourceId))
+			if (engId) into.add(engId)
+		}
 	}
 }
 
@@ -543,14 +492,7 @@ function safeAscii(s: string): string {
 	return s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
 }
 
-/**
- * Given an object like obj.ETP, return the first known key present.
- * This keeps dispatch logic predictable even if the device includes extra nodes or
- * staggered/inconsistent ordering.
- */
-function pickKnownTag(etpObj: Record<string, any>, keys: string[]): string | null {
-	for (const k of keys) {
-		if (Object.prototype.hasOwnProperty.call(etpObj, k)) return k
-	}
-	return null
+/** The text of an xml2js element, which is a plain string unless the element has attributes */
+function textOf(node: any): string {
+	return String((typeof node === 'string' ? node : node?._) ?? '').trim()
 }

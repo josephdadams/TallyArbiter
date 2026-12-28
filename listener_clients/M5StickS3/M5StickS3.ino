@@ -125,8 +125,16 @@ void setup() {
   setCpuFrequencyMhz(80);
   btStop();
 
-  byte mac[6] = {};
-  WiFi.macAddress(mac);
+  // Read the MAC from efuse rather than with WiFi.macAddress(): the WiFi driver
+  // reports all zeroes until it has been started, which left every board named
+  // "<prefix>000", sharing one hostname and one setup-AP SSID. ESP.getEfuseMac()
+  // returns the base (station) MAC straight from the chip, with byte 0 in the
+  // low 8 bits, so it is readable this early in setup().
+  uint64_t efuseMac = ESP.getEfuseMac();
+  byte mac[6];  // the MAC address of your Wifi shield
+  for (int i = 0; i < 6; i++) {
+    mac[i] = (efuseMac >> (8 * i)) & 0xFF;
+  }
 
   char macSuffix[7];
   snprintf(macSuffix, sizeof(macSuffix), "%02X%02X%02X", mac[3], mac[4], mac[5]);

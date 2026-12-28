@@ -4,6 +4,10 @@
 		"port": 4455,
 		"useMDNS": true
 	},
+	"web_ui": {
+		"enabled": true,
+		"port": 5555
+	},
 	"relay_groups": [
 		{
 			"id": "1",

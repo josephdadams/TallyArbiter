@@ -281,6 +281,11 @@ export default {
 			type: 'boolean',
 			default: true,
 		},
+		update_check_enabled: {
+			description: 'Periodically check GitHub for a newer TallyArbiter release',
+			type: 'boolean',
+			default: true,
+		},
 		remoteErrorReporting: {
 			description: 'Enable remote error reporting',
 			type: 'boolean',

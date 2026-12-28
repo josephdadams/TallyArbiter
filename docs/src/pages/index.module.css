@@ -1,25 +1,326 @@
 /* stylelint-disable docusaurus/copyright-header */
 
-/**
- * CSS files with the .module.css suffix will be treated as CSS modules
- * and scoped locally.
- */
+/* ------------------------------------------------------------------ *
+ * Hero
+ * ------------------------------------------------------------------ */
 
-.heroBanner {
-	padding: 4rem 0;
-	text-align: center;
+.hero {
 	position: relative;
 	overflow: hidden;
+	padding: 5rem 0 5.5rem;
+	background: var(--ta-ink);
+	color: #eef1f6;
+	isolation: isolate;
 }
 
-@media screen and (max-width: 966px) {
-	.heroBanner {
+/* a wash of the two bus colours behind the content */
+.heroGlow {
+	position: absolute;
+	inset: -40% -10% auto -10%;
+	height: 150%;
+	z-index: -1;
+	background:
+		radial-gradient(42% 46% at 18% 32%, rgba(228, 63, 90, 0.42) 0%, rgba(228, 63, 90, 0) 70%),
+		radial-gradient(38% 42% at 82% 18%, rgba(63, 228, 129, 0.22) 0%, rgba(63, 228, 129, 0) 72%),
+		radial-gradient(60% 60% at 60% 90%, rgba(72, 108, 255, 0.18) 0%, rgba(72, 108, 255, 0) 70%);
+	filter: blur(6px);
+}
+
+.heroInner {
+	display: grid;
+	grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+	gap: 3rem;
+	align-items: center;
+}
+
+.eyebrow {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	margin: 0 0 1.1rem;
+	padding: 0.3rem 0.8rem 0.3rem 0.6rem;
+	border: 1px solid rgba(255, 255, 255, 0.16);
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.05);
+	font-size: 0.82rem;
+	font-weight: 550;
+	color: #cfd6e3;
+}
+
+.dot {
+	width: 0.5rem;
+	height: 0.5rem;
+	border-radius: 50%;
+	background: var(--ta-red);
+	box-shadow: 0 0 0 3px rgba(228, 63, 90, 0.25);
+}
+
+.heroTitle {
+	margin: 0 0 1.1rem;
+	font-size: clamp(2.3rem, 4.2vw, 3.25rem);
+	line-height: 1.08;
+	letter-spacing: -0.03em;
+	font-weight: 800;
+	color: #fff;
+	text-wrap: balance;
+}
+
+.heroSubtitle {
+	margin: 0 0 2rem;
+	max-width: 34rem;
+	font-size: 1.1rem;
+	line-height: 1.6;
+	color: #b9c2d2;
+}
+
+.heroButtons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+}
+
+.heroGhost {
+	--ifm-button-border-color: rgba(255, 255, 255, 0.3);
+	color: #fff;
+}
+
+.heroGhost:hover {
+	background: rgba(255, 255, 255, 0.1);
+	border-color: rgba(255, 255, 255, 0.45);
+	color: #fff;
+}
+
+.heroMeta {
+	margin: 1.4rem 0 0;
+	font-size: 0.85rem;
+	color: #8d97a8;
+}
+
+/* ------------------------------------------------------------------ *
+ * Hero screenshots
+ * ------------------------------------------------------------------ */
+
+.heroShot {
+	position: relative;
+	padding-bottom: 2.5rem;
+}
+
+.browserFrame {
+	margin: 0;
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	border-radius: 0.9rem;
+	overflow: hidden;
+	background: #0b0e14;
+	box-shadow: 0 32px 70px -28px rgba(0, 0, 0, 0.85);
+}
+
+.browserBar {
+	display: flex;
+	gap: 0.4rem;
+	align-items: center;
+	padding: 0.6rem 0.8rem;
+	background: rgba(255, 255, 255, 0.06);
+	border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.browserDot {
+	width: 0.6rem;
+	height: 0.6rem;
+	border-radius: 50%;
+	background: rgba(255, 255, 255, 0.22);
+}
+
+.browserFrame img {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+
+/* the tally light tucked into the corner, so the hero shows both ends at once:
+   cropped to the lit area, since the chat panel below it is just noise at this size */
+.tallyCard {
+	position: absolute;
+	right: -0.5rem;
+	bottom: 0;
+	width: 46%;
+	aspect-ratio: 1.85;
+	margin: 0;
+	border: 1px solid rgba(255, 255, 255, 0.18);
+	border-radius: 0.8rem;
+	overflow: hidden;
+	box-shadow: 0 24px 50px -20px rgba(0, 0, 0, 0.9);
+}
+
+.tallyCard img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: top center;
+}
+
+/* ------------------------------------------------------------------ *
+ * Shared section furniture
+ * ------------------------------------------------------------------ */
+
+.sectionTitle {
+	margin: 0 0 0.4rem;
+	font-size: clamp(1.6rem, 3vw, 2.1rem);
+	letter-spacing: -0.02em;
+}
+
+.sectionLede {
+	margin: 0 0 2.25rem;
+	font-size: 1.05rem;
+	color: var(--ta-muted);
+}
+
+/* ------------------------------------------------------------------ *
+ * Pipeline
+ * ------------------------------------------------------------------ */
+
+.pipeline {
+	padding: 4.5rem 0 1rem;
+}
+
+.pipelineList {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 1.25rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pipelineItem {
+	display: flex;
+}
+
+.pipelineLink {
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+	width: 100%;
+	padding: 1.5rem;
+	border: 1px solid var(--ta-border);
+	border-radius: var(--ifm-global-radius);
+	background: var(--ta-surface-raised);
+	color: inherit;
+	text-decoration: none;
+	transition:
+		border-color 0.18s ease,
+		box-shadow 0.18s ease,
+		transform 0.18s ease;
+}
+
+.pipelineLink:hover {
+	text-decoration: none;
+	color: inherit;
+	border-color: var(--ifm-color-primary);
+	box-shadow: var(--ta-shadow-lg);
+	transform: translateY(-2px);
+}
+
+.pipelineIndex {
+	font-family: var(--ifm-font-family-monospace);
+	font-size: 0.78rem;
+	letter-spacing: 0.1em;
+	color: var(--ifm-color-primary);
+}
+
+.pipelineStep {
+	font-size: 1.15rem;
+	font-weight: 700;
+	letter-spacing: -0.01em;
+}
+
+.pipelineBody {
+	color: var(--ta-muted);
+	font-size: 0.95rem;
+	line-height: 1.6;
+}
+
+/* ------------------------------------------------------------------ *
+ * Call to action
+ * ------------------------------------------------------------------ */
+
+.cta {
+	margin: 1rem 0 4.5rem;
+}
+
+.ctaInner {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2rem;
+	align-items: center;
+	justify-content: space-between;
+	padding: 2.75rem;
+	border-radius: 1.1rem;
+	background: linear-gradient(135deg, var(--ta-ink) 0%, #1c2230 60%, #2a1b22 100%);
+	color: #eef1f6;
+	box-shadow: var(--ta-shadow-lg);
+}
+
+.ctaTitle {
+	margin: 0 0 0.5rem;
+	font-size: clamp(1.4rem, 2.6vw, 1.9rem);
+	letter-spacing: -0.02em;
+	color: #fff;
+}
+
+.ctaBody {
+	margin: 0;
+	max-width: 36rem;
+	color: #b9c2d2;
+}
+
+.ctaButtons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+}
+
+/* ------------------------------------------------------------------ *
+ * Narrow screens
+ * ------------------------------------------------------------------ */
+
+@media (max-width: 996px) {
+	.hero {
+		padding: 3.5rem 0 4rem;
+	}
+
+	.heroInner {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 2.75rem;
+	}
+
+	.heroSubtitle {
+		max-width: none;
+	}
+
+	.pipelineList {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.ctaInner {
 		padding: 2rem;
 	}
 }
 
-.buttons {
-	display: flex;
-	align-items: center;
-	justify-content: center;
+@media (max-width: 600px) {
+	.heroShot {
+		padding-bottom: 0;
+	}
+
+	.tallyCard {
+		position: static;
+		width: 100%;
+		aspect-ratio: 2.6;
+		margin-top: 1rem;
+	}
+
+	.heroButtons .button,
+	.ctaButtons .button {
+		flex: 1 1 auto;
+	}
 }

@@ -27,6 +27,11 @@ export interface Config {
 	//existed, which must keep behaving as "on", so treat only an explicit `false`
 	//as disabled (see isChatEnabled in _helpers/chat.ts)
 	chat_enabled?: boolean
+	//periodic check against the GitHub releases API, surfaced in the web UI. absent
+	//in configs written before this option existed, which must keep behaving as "on",
+	//so only an explicit `false` disables it (see isUpdateCheckEnabled in
+	//_helpers/updateCheck.ts)
+	update_check_enabled?: boolean
 	remoteErrorReporting: boolean
 	mqtt?: ConfigMQTT
 }

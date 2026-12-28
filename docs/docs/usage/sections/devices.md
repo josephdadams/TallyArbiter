@@ -6,6 +6,14 @@ sidebar_position: 2
 
 Devices represent your inputs (like cameras) that you want to track with tally data. Devices can be assigned different addresses or inputs by each source. In Tally Arbiter, you can create as many devices as you would like and give each one a helpful name and description.
 
+Devices live under the Sources table on **Settings > Sources & Devices**.
+
+![The Devices table on the settings page, showing five devices with their bus columns, TSL addresses, descriptions and per-device buttons](/img/ui/settings-sources-devices.png)
+
+The columns on the left are one per bus, and they light up live as tally arrives, so this table doubles as a way to see what the arbitration is actually deciding. The number before each name is the Device's TSL address. The buttons on each row are where you assign sources (**Edit Sources**) and actions (**Edit Actions**) — the count in each button tells you how many are already configured, which is the quickest way to spot a Device that was created but never wired up.
+
+**Duplicate** copies a Device along with its sources and actions, which saves a lot of clicking when you are adding the fourth identical camera.
+
 ## Device Sources
 
 In order to assciate tally data with a device, you must assign the source addresses to each device. These addresses can vary from source to source, so they must be manually assigned. It is typically the physical input number on the device.

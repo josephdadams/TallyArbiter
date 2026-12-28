@@ -1,25 +1,351 @@
 /* stylelint-disable docusaurus/copyright-header */
 /**
- * Any CSS included here will be global. The classic template
- * bundles Infima by default. Infima is a CSS framework designed to
- * work well for content-centric websites.
+ * Global styles for the Tally Arbiter documentation site.
+ *
+ * The palette is the product's own: the red and green here are the colours
+ * Tally Arbiter paints program and preview with, and the ones in the logo.
  */
 
-/* You can override the default Infima variables here. */
+/* ------------------------------------------------------------------ *
+ * Tokens
+ * ------------------------------------------------------------------ */
+
 :root {
-	--ifm-color-primary: #2590c2;
-	--ifm-color-primary-dark: rgb(12, 15, 15);
-	--ifm-color-primary-darker: rgb(31, 116, 165);
-	--ifm-color-primary-darkest: rgb(26, 83, 136);
-	--ifm-color-primary-light: rgb(70, 154, 203);
-	--ifm-color-primary-lighter: rgb(102, 162, 212);
-	--ifm-color-primary-lightest: rgb(146, 202, 224);
-	--ifm-code-font-size: 95%;
+	/* program red / preview green, straight from the app's bus colours */
+	--ta-red: #e43f5a;
+	--ta-red-deep: #d12a46;
+	--ta-green: #3fe481;
+	--ta-green-deep: #15a05a;
+
+	--ta-ink: #10131a;
+	--ta-ink-soft: #1a1f2b;
+
+	--ifm-color-primary: #d12a46;
+	--ifm-color-primary-dark: #bc2740;
+	--ifm-color-primary-darker: #b1243c;
+	--ifm-color-primary-darkest: #921e31;
+	--ifm-color-primary-light: #d93f59;
+	--ifm-color-primary-lighter: #dc4c64;
+	--ifm-color-primary-lightest: #e4788a;
+
+	--ifm-color-success: var(--ta-green-deep);
+
+	--ifm-font-family-base:
+		-apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', Inter, Roboto, 'Helvetica Neue', Arial,
+		sans-serif;
+	--ifm-font-family-monospace:
+		ui-monospace, 'SF Mono', SFMono-Regular, 'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace;
+
+	--ifm-heading-font-weight: 700;
+	--ifm-h1-font-size: 2.5rem;
+	--ifm-heading-line-height: 1.2;
+	--ifm-line-height-base: 1.7;
+
+	--ifm-global-radius: 0.65rem;
+	--ifm-code-font-size: 88%;
+	--ifm-code-border-radius: 0.35rem;
+	--ifm-code-background: rgba(16, 19, 26, 0.06);
+
+	--ifm-navbar-height: 4rem;
+	--ifm-navbar-shadow: none;
+	--ifm-navbar-background-color: rgba(255, 255, 255, 0.82);
+
+	--ifm-toc-border-color: rgba(16, 19, 26, 0.08);
+	--ifm-table-border-color: rgba(16, 19, 26, 0.1);
+	--ifm-table-head-background: rgba(16, 19, 26, 0.03);
+	--ifm-blockquote-border-color: rgba(16, 19, 26, 0.12);
+
+	--ta-surface: #ffffff;
+	--ta-surface-raised: #ffffff;
+	--ta-border: rgba(16, 19, 26, 0.1);
+	--ta-border-strong: rgba(16, 19, 26, 0.16);
+	--ta-muted: #5b6474;
+	--ta-shadow-sm: 0 1px 2px rgba(16, 19, 26, 0.06), 0 1px 3px rgba(16, 19, 26, 0.08);
+	--ta-shadow-lg: 0 18px 40px -16px rgba(16, 19, 26, 0.3), 0 4px 12px rgba(16, 19, 26, 0.06);
+}
+
+[data-theme='dark'] {
+	--ifm-color-primary: #ff6480;
+	--ifm-color-primary-dark: #ff4a6a;
+	--ifm-color-primary-darker: #ff3a5d;
+	--ifm-color-primary-darkest: #f00f3a;
+	--ifm-color-primary-light: #ff7e96;
+	--ifm-color-primary-lighter: #ff8ea3;
+	--ifm-color-primary-lightest: #ffc0cb;
+
+	--ifm-color-success: var(--ta-green);
+
+	--ifm-background-color: #0e1117;
+	--ifm-background-surface-color: #141924;
+	--ifm-navbar-background-color: rgba(14, 17, 23, 0.82);
+	--ifm-code-background: rgba(255, 255, 255, 0.08);
+
+	--ifm-toc-border-color: rgba(255, 255, 255, 0.1);
+	--ifm-table-border-color: rgba(255, 255, 255, 0.12);
+	--ifm-table-head-background: rgba(255, 255, 255, 0.04);
+	--ifm-blockquote-border-color: rgba(255, 255, 255, 0.16);
+
+	--ta-surface: #0e1117;
+	--ta-surface-raised: #141924;
+	--ta-border: rgba(255, 255, 255, 0.11);
+	--ta-border-strong: rgba(255, 255, 255, 0.18);
+	--ta-muted: #9aa4b6;
+	--ta-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+	--ta-shadow-lg: 0 24px 48px -20px rgba(0, 0, 0, 0.75);
+}
+
+/* ------------------------------------------------------------------ *
+ * Base
+ * ------------------------------------------------------------------ */
+
+html {
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4 {
+	letter-spacing: -0.018em;
+}
+
+.markdown h2 {
+	margin-top: 2.75rem;
+	padding-top: 0.25rem;
+	font-size: 1.6rem;
+}
+
+.markdown h3 {
+	margin-top: 2rem;
+	font-size: 1.22rem;
+}
+
+/* so a heading jumped to from the table of contents clears the sticky navbar */
+.markdown :where(h1, h2, h3, h4, h5, h6) {
+	scroll-margin-top: calc(var(--ifm-navbar-height) + 1rem);
+}
+
+.markdown strong {
+	font-weight: 650;
+}
+
+/* ------------------------------------------------------------------ *
+ * Navbar
+ * ------------------------------------------------------------------ */
+
+.navbar {
+	backdrop-filter: saturate(180%) blur(12px);
+	-webkit-backdrop-filter: saturate(180%) blur(12px);
+	border-bottom: 1px solid var(--ta-border);
+}
+
+.navbar__logo {
+	height: 1.65rem;
+}
+
+.navbar__link {
+	font-weight: 550;
+}
+
+.navbar__link--active {
+	color: var(--ifm-color-primary);
+}
+
+/* GitHub as a mark rather than a word, the way most docs sites do it now */
+.navbar-github-link::before {
+	content: '';
+	display: block;
+	width: 1.4rem;
+	height: 1.4rem;
+	background-color: currentColor;
+	-webkit-mask-image: var(--ta-github-mask);
+	mask-image: var(--ta-github-mask);
+	-webkit-mask-size: contain;
+	mask-size: contain;
+	-webkit-mask-repeat: no-repeat;
+	mask-repeat: no-repeat;
+}
+
+:root {
+	--ta-github-mask: url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 0-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2 0-.4-.5-1.6.2-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.6.2 2.8.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.9 1.1.9 2.3v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3Z'/%3E%3C/svg%3E");
+}
+
+.navbar-github-link:hover {
+	opacity: 0.75;
+}
+
+/* ------------------------------------------------------------------ *
+ * Sidebar + table of contents
+ * ------------------------------------------------------------------ */
+
+.menu {
+	padding: 1rem 0.75rem !important;
+	font-size: 0.92rem;
+}
+
+.menu__link {
+	border-radius: 0.45rem;
+	font-weight: 500;
+	line-height: 1.35;
+	padding-block: 0.45rem;
+}
+
+.menu__link--active:not(.menu__link--sublist) {
+	background: linear-gradient(90deg, rgba(209, 42, 70, 0.1), rgba(209, 42, 70, 0.02));
+	font-weight: 650;
+}
+
+[data-theme='dark'] .menu__link--active:not(.menu__link--sublist) {
+	background: linear-gradient(90deg, rgba(255, 100, 128, 0.16), rgba(255, 100, 128, 0.03));
+}
+
+.menu__list-item-collapsible:hover,
+.menu__link:hover {
+	background-color: rgba(16, 19, 26, 0.045);
+}
+
+[data-theme='dark'] .menu__list-item-collapsible:hover,
+[data-theme='dark'] .menu__link:hover {
+	background-color: rgba(255, 255, 255, 0.06);
+}
+
+.table-of-contents {
+	font-size: 0.82rem;
+}
+
+.table-of-contents__link--active {
+	font-weight: 650;
+}
+
+/* ------------------------------------------------------------------ *
+ * Screenshots
+ *
+ * Nearly every image in these docs is a screenshot of the application on a
+ * white or near-white background, which otherwise dissolves into the page.
+ * ------------------------------------------------------------------ */
+
+.markdown img:not([class]) {
+	display: block;
+	max-width: 100%;
+	margin: 1.75rem auto;
+	border: 1px solid var(--ta-border);
+	border-radius: 0.75rem;
+	box-shadow: var(--ta-shadow-lg);
+	background: var(--ta-surface-raised);
+}
+
+/* ------------------------------------------------------------------ *
+ * Code
+ * ------------------------------------------------------------------ */
+
+.theme-code-block {
+	border-radius: var(--ifm-global-radius) !important;
+	box-shadow: var(--ta-shadow-sm) !important;
+	border: 1px solid var(--ta-border);
+}
+
+code {
+	border: none;
+	padding: 0.15rem 0.38rem;
 }
 
 .docusaurus-highlight-code-line {
-	background-color: rgb(72, 77, 91);
+	background-color: rgba(255, 255, 255, 0.08);
 	display: block;
 	margin: 0 calc(-1 * var(--ifm-pre-padding));
 	padding: 0 var(--ifm-pre-padding);
+}
+
+/* ------------------------------------------------------------------ *
+ * Tables, admonitions, buttons
+ * ------------------------------------------------------------------ */
+
+.markdown table {
+	display: table;
+	width: 100%;
+	border-collapse: separate;
+	border-spacing: 0;
+	border: 1px solid var(--ta-border);
+	border-radius: var(--ifm-global-radius);
+	overflow: hidden;
+	box-shadow: var(--ta-shadow-sm);
+}
+
+.markdown table th,
+.markdown table td {
+	border: none;
+	border-bottom: 1px solid var(--ta-border);
+	text-align: left;
+	vertical-align: top;
+}
+
+.markdown table tr:last-child td {
+	border-bottom: none;
+}
+
+.markdown table thead tr {
+	border-bottom: none;
+}
+
+.theme-admonition {
+	border: 1px solid var(--ta-border);
+	border-left-width: 4px;
+	box-shadow: var(--ta-shadow-sm);
+}
+
+.button {
+	font-weight: 600;
+	transition:
+		transform 0.15s ease,
+		box-shadow 0.15s ease,
+		background-color 0.15s ease;
+}
+
+.button:hover {
+	transform: translateY(-1px);
+}
+
+.pagination-nav__link {
+	border-color: var(--ta-border);
+	transition:
+		border-color 0.15s ease,
+		box-shadow 0.15s ease;
+}
+
+.pagination-nav__link:hover {
+	border-color: var(--ifm-color-primary);
+	box-shadow: var(--ta-shadow-sm);
+}
+
+/* ------------------------------------------------------------------ *
+ * Footer
+ * ------------------------------------------------------------------ */
+
+.footer--dark {
+	--ifm-footer-background-color: var(--ta-ink);
+	--ifm-footer-link-color: #b9c1d0;
+	border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.footer__title {
+	font-size: 0.78rem;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: #8d97a8;
+}
+
+.footer__link-item:hover {
+	color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	* {
+		animation-duration: 0.01ms !important;
+		transition-duration: 0.01ms !important;
+	}
+
+	.button:hover {
+		transform: none;
+	}
 }

@@ -18,8 +18,11 @@ services:
       - NODE_ENV=production
       - TZ=America/New_York
 
+    # The image sets APPDATA=/app/config, so this is where config.json, logs,
+    # TallyData and ErrorReports are written. Mounting a volume over it is what
+    # keeps them when the container is recreated for a new image.
     volumes:
-      - tallyarbiter-data:/app/data
+      - tallyarbiter-data:/app/config
 
 volumes:
   tallyarbiter-data:

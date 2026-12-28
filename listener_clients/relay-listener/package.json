@@ -31,13 +31,14 @@
 		"@josephdadams/usbrelay": "^1.0.3",
 		"bonjour-service": "^1.4.4",
 		"cli-color": "^2.0.4",
-		"socket.io-client": "4.8.3",
-		"uuid": "^14.0.1"
+		"socket.io-client": "4.8.4",
+		"uuid": "^14.0.3"
 	},
 	"main": "index.js",
 	"scripts": {
 		"setup": "node setup.js",
 		"start": "node index.js",
-		"test-relays": "node test-relays.js"
+		"test-relays": "node test-relays.js",
+		"test-tally": "node test-tally.js"
 	}
 }

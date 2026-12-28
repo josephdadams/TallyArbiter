@@ -63,6 +63,14 @@ import { currentConfig, getConfigRedacted, readConfig, SaveConfig, replaceConfig
 import { validateConfig } from './_helpers/configValidator'
 import { isChatEnabled } from './_helpers/chat'
 import {
+	checkForUpdatesNow,
+	getUpdateStatus,
+	isUpdateCheckEnabled,
+	setUpdateCheckEnabled,
+	startUpdateChecks,
+	stopUpdateChecks,
+} from './_helpers/updateCheck'
+import {
 	deleteEveryErrorReport,
 	generateErrorReport,
 	getErrorReport,
@@ -266,8 +274,11 @@ function initialSetup() {
 	})
 
 	app.get('/version', (req, res) => {
+		const updateStatus = getUpdateStatus()
 		res.json({
 			version: process.env.APP_VERSION || version || 'dev',
+			latestVersion: updateStatus.latestVersion,
+			updateAvailable: updateStatus.updateAvailable,
 		})
 	})
 
@@ -318,12 +329,17 @@ function initialSetup() {
 		//tally/producer pages can hide it and listener clients know not to offer it
 		socket.emit('chat_enabled', isChatEnabled(currentConfig))
 
+		//the About page renders this, and the navbar badge is on every screen, so it
+		//goes out with the connection rather than waiting to be asked for
+		socket.emit('update_status', getUpdateStatus())
+
 		const requireRole = (role: string) => {
 			return new Promise((resolve, reject) => {
 				if (typeof tmpSocketAccessTokens[socket.id] === 'undefined') {
 					let error_msg = 'Access token required. Please login to use this feature.'
 					socket.emit('error', error_msg)
 					reject(error_msg)
+					return
 				}
 				let access_token = tmpSocketAccessTokens[socket.id]
 				validateAccessToken(access_token)
@@ -346,9 +362,37 @@ function initialSetup() {
 						}
 					})
 					.catch((err) => {
+						//the client's own copy of the token decoded fine and looked unexpired, so its
+						//login guard let it through -- only the server can catch a signature it no longer
+						//recognizes (an expired token, or one signed before a config/key reset). Without
+						//a distinct signal here, the client has no way to tell this apart from a transient
+						//error, and screens gated on this (e.g. settings) are left waiting forever.
 						socket.emit('error', err.message)
+						socket.emit('invalid_access_token')
 						reject(err.message)
 					})
+			})
+		}
+
+		//The listener_reassign* events below are the listener -> server half of a
+		//reassignment: the server emits 'reassign' down to a listener client, the client
+		//rewrites its own config, and then confirms with one of these events, which is what
+		//actually commits the change here. Listener clients are headless devices (relay and
+		//GPO boxes, ESP32 tallies, the tally web page) that never log in, so a role check can
+		//only ever reject them -- and a rejected confirmation leaves the listener following a
+		//device the server has no record of. Authorize them by socket identity instead: a
+		//socket that has registered at least one listener client may confirm a reassignment,
+		//and the handlers themselves only ever touch entries whose socketId is this socket's,
+		//so one listener can never reassign another's clients.
+		const requireListenerClient = () => {
+			return new Promise<void>((resolve, reject) => {
+				if (listener_clients.some((listenerClient) => listenerClient.socketId === socket.id)) {
+					resolve()
+					return
+				}
+				let error_msg = 'No listener clients are registered on this connection.'
+				socket.emit('error', error_msg)
+				reject(error_msg)
 			})
 		}
 
@@ -680,8 +724,8 @@ function initialSetup() {
 		})
 
 		socket.on('listener_reassign', (oldDeviceId: string, deviceId: string) => {
-			requireRole('producer')
-				.then((user) => {
+			requireListenerClient()
+				.then(() => {
 					socket.leave('device-' + oldDeviceId)
 					socket.join('device-' + deviceId)
 
@@ -714,8 +758,8 @@ function initialSetup() {
 		})
 
 		socket.on('listener_reassign_relay', (relayGroupId, oldDeviceId, deviceId) => {
-			requireRole('producer')
-				.then((user) => {
+			requireListenerClient()
+				.then(() => {
 					let canRemove = true
 					for (let i = 0; i < listener_clients.length; i++) {
 						if (listener_clients[i].socketId === socket.id) {
@@ -756,8 +800,8 @@ function initialSetup() {
 		})
 
 		socket.on('listener_reassign_gpo', (gpoGroupId, oldDeviceId, deviceId) => {
-			requireRole('producer')
-				.then((user) => {
+			requireListenerClient()
+				.then(() => {
 					let canRemove = true
 					for (let i = 0; i < listener_clients.length; i++) {
 						if (listener_clients[i].socketId === socket.id) {
@@ -797,16 +841,37 @@ function initialSetup() {
 		})
 
 		socket.on('listener_reassign_object', (reassignObj) => {
-			requireRole('producer')
-				.then((user) => {
+			requireListenerClient()
+				.then(() => {
 					socket.leave('device-' + reassignObj.oldDeviceId)
 					socket.join('device-' + reassignObj.newDeviceId)
 
+					//scoped to this socket's own clients, same as the other confirmations. A
+					//socket can host more than one listener client, so oldDeviceId is used as the
+					//discriminator where it matches; taking the first entry on the socket would
+					//otherwise move whichever one happens to sit earliest in the array. If nothing
+					//on this socket is pointing at the old device (the server reassigns a client
+					//away from an invalid device id at registration, so its entry already carries
+					//the new one), fall back to the single-client behaviour.
+					let reassigned = false
 					for (let i = 0; i < listener_clients.length; i++) {
-						if (listener_clients[i].socketId === socket.id) {
+						if (
+							listener_clients[i].socketId === socket.id &&
+							listener_clients[i].deviceId === reassignObj.oldDeviceId
+						) {
 							listener_clients[i].deviceId = reassignObj.newDeviceId
 							listener_clients[i].inactive = false
-							break
+							reassigned = true
+						}
+					}
+
+					if (!reassigned) {
+						for (let i = 0; i < listener_clients.length; i++) {
+							if (listener_clients[i].socketId === socket.id) {
+								listener_clients[i].deviceId = reassignObj.newDeviceId
+								listener_clients[i].inactive = false
+								break
+							}
 						}
 					}
 
@@ -1166,6 +1231,37 @@ function initialSetup() {
 				})
 		})
 
+		socket.on('update_status', () => {
+			socket.emit('update_status', getUpdateStatus())
+		})
+
+		socket.on('check_for_updates', () => {
+			requireRole('settings:config')
+				.then(() => {
+					//result reaches every client through the status emitter, so nothing to do here
+					checkForUpdatesNow()
+				})
+				.catch((err) => {
+					logger(err, 'error')
+				})
+		})
+
+		socket.on('update_check_enabled', (value: boolean) => {
+			requireRole('settings:config')
+				.then(() => {
+					currentConfig.update_check_enabled = value === true
+					SaveConfig()
+					setUpdateCheckEnabled(isUpdateCheckEnabled(currentConfig))
+					logger(
+						`Automatic update checks have been ${isUpdateCheckEnabled(currentConfig) ? 'enabled' : 'disabled'}.`,
+						'info',
+					)
+				})
+				.catch((err) => {
+					logger(err, 'error')
+				})
+		})
+
 		socket.on('messaging', (type: string, message: string) => {
 			//this handler is unauthenticated by design (any tally client can chat), so the
 			//server-wide switch has to be enforced here or the toggle would be cosmetic
@@ -1324,6 +1420,10 @@ function initialSetup() {
 
 		logger(`Finished Cloud Destinations.`, 'info')
 	}
+
+	startUpdateChecks(version, currentConfig, (updateStatus) => {
+		io.emit('update_status', updateStatus)
+	})
 
 	logger('Starting HTTP Server.', 'info-quiet')
 
@@ -2393,6 +2493,7 @@ function TallyArbiter_Edit_Device(obj: Manage): ManageResponse {
 			devices[i].tslAddress = deviceObj.tslAddress
 			devices[i].cameraIP = deviceObj.cameraIP
 			devices[i].cameraModel = deviceObj.cameraModel
+			devices[i].cameraPreviewDisabled = deviceObj.cameraPreviewDisabled
 			devices[i].enabled = deviceObj.enabled
 			devices[i].linkedBusses = deviceObj.linkedBusses
 		}
@@ -3453,15 +3554,11 @@ function CleanupViscaCameraState(deviceId: string) {
 
 // Sends the absolute desired lamp state and keeps it refreshed.
 //
-// CLEAR-vs-SET: the Canon branch sends an unconditional tally=off and then
-// turns on whichever lamp applies. We do NOT mirror that here. Blanking a VISCA
-// lamp and immediately re-lighting it is a visible blink on the physical lamp
-// and doubles the packet count. Instead we send the absolute state of every
-// lamp we control on every call -- red = program, green = preview -- which is
-// idempotent, produces no intermediate off state, and is still unconditional
-// (not send-on-change), so a dropped UDP packet self-corrects on the next tally
-// transition. Cost is 1 packet per transition for sony_visca and 2 for
-// sony_visca_rg, plus the keepalive below.
+// We send the absolute state of every lamp we control on every call -- red =
+// program, green = preview -- which is idempotent, produces no intermediate
+// off state, and is still unconditional (not send-on-change), so a dropped UDP
+// packet self-corrects on the next tally transition. Cost is 1 packet per
+// transition for sony_visca and 2 for sony_visca_rg, plus the keepalive below.
 function UpdateSonyViscaTally(deviceId: string, cameraIP: string, inPgm: boolean, inPvw: boolean, redGreen: boolean) {
 	const state = GetViscaCameraState(deviceId, cameraIP)
 
@@ -3531,7 +3628,9 @@ function UpdateCamera(deviceId: string) {
 	const pvwBus = pvwBusOption && deviceState.find((bus) => bus.busId === pvwBusOption.id)
 
 	const inPgm = pgmBus && pgmBus.sources.length > 0
-	const inPvw = pvwBus && pvwBus.sources.length > 0
+	//the camera's own lamp only -- Tally Arbiter's own idea of preview for this device (UI,
+	//listener clients, device actions) is untouched, since everything else still reads pvwBus/inPvw
+	const inPvw = !device.cameraPreviewDisabled && pvwBus && pvwBus.sources.length > 0
 
 	//if this device was previously a VISCA camera and no longer is, release its socket and keepalive
 	if (device.cameraModel !== 'sony_visca' && device.cameraModel !== 'sony_visca_rg') {
@@ -3539,31 +3638,27 @@ function UpdateCamera(deviceId: string) {
 	}
 
 	switch (device.cameraModel) {
-		case 'canon_xc':
-			//clear all tallies first
+		case 'canon_xc': {
+			//one request for the single absolute state we want, not clear-then-set: firing an
+			//unconditional tally=off alongside a conditional tally=on as two separate unawaited
+			//requests races over the network, and whichever lands last wins -- an off that arrives
+			//after the on silently clears the lamp we just meant to light. Program wins ties (both
+			//true is an edge case, not a state this lamp can actually represent).
+			const query = inPgm
+				? 'f.tally=on&f.tally.mode=program'
+				: inPvw
+					? 'f.tally=on&f.tally.mode=preview'
+					: 'f.tally=off'
+
+			logger(`Sending Canon XC command to set camera ${inPgm ? 'ON AIR' : inPvw ? 'PREVIEW' : 'OFF'}`, 'info-quiet')
 			//a bare axios.get() with no .catch() is an unhandled rejection if the camera is unreachable,
 			//which terminates the process on modern Node. UpdateCamera is now also reachable from the
 			//device edit handler, so a mistyped camera IP must not be fatal.
 			axios
-				.get(`http://${device.cameraIP}/-wvhttp-01-/control.cgi?f.tally=off`)
+				.get(`http://${device.cameraIP}/-wvhttp-01-/control.cgi?${query}`)
 				.catch((error) => logger(`Error sending Canon XC command to ${device.cameraIP}: ${error}`, 'error'))
-
-			if (inPgm) {
-				logger(`Sending Canon XC command to set camera ON AIR`, 'info-quiet')
-				//send command to camera IP to set tally program
-				axios
-					.get(`http://${device.cameraIP}/-wvhttp-01-/control.cgi?f.tally=on&f.tally.mode=program`)
-					.catch((error) => logger(`Error sending Canon XC command to ${device.cameraIP}: ${error}`, 'error'))
-			}
-
-			if (inPvw) {
-				logger(`Sending Canon XC command to set camera PREVIEW`, 'info-quiet')
-				//send command to camera IP to set tally preview
-				axios
-					.get(`http://${device.cameraIP}/-wvhttp-01-/control.cgi?f.tally=on&f.tally.mode=preview`)
-					.catch((error) => logger(`Error sending Canon XC command to ${device.cameraIP}: ${error}`, 'error'))
-			}
 			break
+		}
 		case 'sony_visca':
 			//single tally lamp: program or preview both light it
 			UpdateSonyViscaTally(deviceId, device.cameraIP, !!inPgm, !!inPvw, false)
@@ -3719,6 +3814,7 @@ function shutdown(): Promise<void> {
 		return Promise.resolve()
 	}
 	shuttingDown = true
+	stopUpdateChecks()
 
 	return new Promise((resolve) => {
 		let settled = false
