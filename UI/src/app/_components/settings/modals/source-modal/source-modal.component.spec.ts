@@ -98,6 +98,18 @@ describe('SourceModalComponent', () => {
 		expect(component.dataControl('port')!.errors).toBeNull()
 	})
 
+	it('accepts a remote port that matches one in use on this machine', () => {
+		//OBS and Tally Arbiter both default to 4455, on different hosts
+		socketService.sourceTypeDataFields.set([
+			{ sourceTypeId: 'type-a', fields: [{ fieldName: 'port', fieldLabel: 'Port', fieldType: 'number' }] },
+		])
+		socketService.portsInUse.set([{ port: 4455, sourceId: 'reserved' }])
+		createFor({ name: 'OBS', data: {} }, false, 0)
+
+		component.dataControl('port')!.setValue(4455)
+		expect(component.dataControl('port')!.errors).toBeNull()
+	})
+
 	it('shows the error inline and keeps the save button disabled while invalid', () => {
 		createFor({ name: 'Cam 1', data: {} }, false, 0)
 		const ip = component.dataControl('ip')!
