@@ -181,22 +181,32 @@ export class CTPSource extends TallyInput {
 			this.server.bind(port)
 			this.connected.next(true) //just assume we're connected if UDP
 		} else {
+			let clients = 0
+
 			this.server = net
 				.createServer((socket) => {
+					clients++
+					if (!this.connected.value) this.connected.next(true)
+
 					//TCP can split a message at any point, so each connection keeps its own unfinished one
 					const parser = new ContributionTallyFrameParser()
-
-					socket.on('connect', () => {
-						this.connected.next(true) //set connected to true when a connection is made
-					})
 
 					socket.on('data', (data: Buffer) => {
 						this.processCTPData(data, parser)
 					})
 
-					socket.on('close', () => {
-						this.connected.next(false)
+					//'close' always follows, so only log here
+					socket.on('error', (error) => {
+						logger(`Contribution Tally Source: TCP Error: ${error}`, 'error')
 					})
+
+					socket.on('close', () => {
+						clients--
+						if (clients === 0) this.connected.next(false)
+					})
+				})
+				.on('error', (error) => {
+					logger(`Contribution Tally Source: TCP Server Error: ${error}`, 'error')
 				})
 				.listen(port, () => {
 					this.connected.next(true)
