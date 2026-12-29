@@ -53,6 +53,7 @@ import { Actions } from './_globals/Actions'
 
 // Helpers
 import { uuidv4 } from './_helpers/uuid'
+import { mapTallyToDeviceSources } from './_helpers/deviceSourceTally'
 import { buildDuplicateDevice, buildDuplicateDeviceAction } from './_helpers/duplicate'
 import { logFilePath, Logs, serverLogger, tallyLogger } from './_helpers/logger'
 import { getNetworkInterfaces } from './_helpers/networkInterfaces'
@@ -1874,17 +1875,7 @@ function initializeSource(source: Source): TallyInput {
 		}
 	})
 	sourceClient.tally.subscribe((tallyDataWithAddresses: AddressTallyData) => {
-		const tallyData: SourceTallyData = {}
-		//console.log('tallyDataWithAddresses', tallyDataWithAddresses);
-		//console.log('device sources', device_sources);
-		for (const [sourceAddress, busses] of Object.entries(tallyDataWithAddresses)) {
-			let device_source = device_sources.find((ds) => ds.sourceId == source.id && ds.address == sourceAddress)
-			//console.log('device_source', device_source);
-			//console.log('busses', busses);
-			if (device_source) {
-				tallyData[device_source.id] = busses
-			}
-		}
+		const tallyData = mapTallyToDeviceSources(source.id, tallyDataWithAddresses, device_sources)
 		//console.log('tallyData', tallyData);
 		SendCloudSourceTallyData(source.id, tallyData)
 		processSourceTallyData(source.id, tallyData)
