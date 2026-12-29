@@ -7,6 +7,7 @@ import { TallyInput } from './_Source'
 import TSLUMD from 'tsl-umd'
 import dgram from 'dgram'
 import { jspack } from 'jspack'
+import { TSL5PacketParser } from '../_helpers/tsl5Packets'
 
 const TSLFields: TallyInputConfigField[] = [{ fieldName: 'port', fieldLabel: 'Port', fieldType: 'port' }]
 
@@ -56,16 +57,22 @@ export class TSL3TCPSource extends TallyInput {
 		UsePort(port, this.source.id)
 
 		this.server = this.listenTCP(port, (socket) => {
-			socket.on('data', (data) => {
-				//split data up delimiter
+			let pending = Buffer.alloc(0) //bytes of a packet that has not fully arrived yet
+
+			socket.on('data', (data: Buffer) => {
+				//TCP is a stream: one read can hold several packets, or only part of one
+				pending = Buffer.concat([pending, data])
 
 				var messages = []
-				var len = data.length
-				var i = 0
 				let chunkSize = 18
 
-				while (i < len) {
-					messages.push(data.slice(i, (i += chunkSize)))
+				while (pending.length >= chunkSize) {
+					messages.push(pending.subarray(0, chunkSize))
+					pending = pending.subarray(chunkSize)
+				}
+				//a packet starts with 0x80 + address, so any other leftover is not the start of the next one
+				if (pending.length > 0 && pending[0] < 0x80) {
+					pending = Buffer.alloc(0)
 				}
 
 				function getBits(byte) {
@@ -194,34 +201,50 @@ class TSL5Base extends TallyInput {
 		}
 	}
 
-	protected processTSL5Tally(data) {
-		if (data.length >= 12) {
-			let tallyobj: any = TSL5DataParser.parseTSL5Data(data)
+	protected processTSL5Tally(data: Buffer) {
+		//a packet can hold several display messages. PBC says where they end, but always read the first one
+		const end = data.length >= 2 ? 2 + data.readUInt16LE(0) : 0
+		let offset = 6
 
-			if (tallyobj.TEXT !== '') {
-				this.renameAddress(tallyobj.INDEX[0].toString(), tallyobj.INDEX[0].toString(), tallyobj.TEXT.toString().trim())
-			}
+		while (data.length >= offset + 6 && (offset === 6 || end >= offset + 6)) {
+			//screen control and control data are not defined by the protocol, and are not tallies
+			if (data[3] & 0b10 || data[offset + 3] & 0x80) return
 
-			//Some TSL 5.0 senders (e.g. Panasonic Kairos) only pulse text_tally briefly
-			//around a cut and drive their steady-state on-air indication through
-			//rh_tally/lh_tally instead, so all three fields are combined with OR logic.
-			const rhState = TSL5Base.decodeTallyBusState(tallyobj.control.rh_tally)
-			const textState = TSL5Base.decodeTallyBusState(tallyobj.control.text_tally)
-			const lhState = TSL5Base.decodeTallyBusState(tallyobj.control.lh_tally)
+			const nextOffset = offset + 6 + data.readUInt16LE(offset + 4)
+			if (nextOffset > data.length) return //the text is cut off
 
-			const inPreview = rhState.inPreview || textState.inPreview || lhState.inPreview
-			const inProgram = rhState.inProgram || textState.inProgram || lhState.inProgram
-
-			const busses = []
-			if (inPreview) {
-				busses.push('preview')
-			}
-			if (inProgram) {
-				busses.push('program')
-			}
-			this.setBussesForAddress(tallyobj.INDEX[0].toString(), busses)
-			this.sendIndividualTallyData(tallyobj.INDEX[0].toString(), busses)
+			this.processTSL5DisplayMessage(Buffer.concat([data.subarray(0, 6), data.subarray(offset, nextOffset)]))
+			offset = nextOffset
 		}
+	}
+
+	//Takes a packet with exactly one display message.
+	private processTSL5DisplayMessage(data: Buffer) {
+		let tallyobj: any = TSL5DataParser.parseTSL5Data(data)
+
+		if (tallyobj.TEXT !== '') {
+			this.renameAddress(tallyobj.INDEX[0].toString(), tallyobj.INDEX[0].toString(), tallyobj.TEXT.toString().trim())
+		}
+
+		//Some TSL 5.0 senders (e.g. Panasonic Kairos) only pulse text_tally briefly
+		//around a cut and drive their steady-state on-air indication through
+		//rh_tally/lh_tally instead, so all three fields are combined with OR logic.
+		const rhState = TSL5Base.decodeTallyBusState(tallyobj.control.rh_tally)
+		const textState = TSL5Base.decodeTallyBusState(tallyobj.control.text_tally)
+		const lhState = TSL5Base.decodeTallyBusState(tallyobj.control.lh_tally)
+
+		const inPreview = rhState.inPreview || textState.inPreview || lhState.inPreview
+		const inProgram = rhState.inProgram || textState.inProgram || lhState.inProgram
+
+		const busses = []
+		if (inPreview) {
+			busses.push('preview')
+		}
+		if (inProgram) {
+			busses.push('program')
+		}
+		this.setBussesForAddress(tallyobj.INDEX[0].toString(), busses)
+		this.sendIndividualTallyData(tallyobj.INDEX[0].toString(), busses)
 	}
 }
 
@@ -269,8 +292,12 @@ export class TSL5TCPSource extends TSL5Base {
 
 		UsePort(port, this.source.id)
 		this.server = this.listenTCP(port, (socket) => {
-			socket.on('data', (data) => {
-				this.processTSL5Tally(data)
+			const parser = new TSL5PacketParser()
+
+			socket.on('data', (data: Buffer) => {
+				for (const packet of parser.push(data)) {
+					this.processTSL5Tally(packet)
+				}
 			})
 		})
 	}
