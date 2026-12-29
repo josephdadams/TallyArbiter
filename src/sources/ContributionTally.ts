@@ -7,7 +7,6 @@ import { DeviceSource } from '../_models/DeviceSource'
 import { Source } from '../_models/Source'
 import { TallyInputConfigField } from '../_types/TallyInputConfigField'
 import { TallyInput } from './_Source'
-import net from 'net'
 import dgram from 'dgram'
 
 // busId is the bus option an output lights: either its id, or a bus type ('program', 'preview' or
@@ -181,36 +180,14 @@ export class CTPSource extends TallyInput {
 			this.server.bind(port)
 			this.connected.next(true) //just assume we're connected if UDP
 		} else {
-			let clients = 0
+			this.server = this.listenTCP(port, (socket) => {
+				//TCP can split a message at any point, so each connection keeps its own unfinished one
+				const parser = new ContributionTallyFrameParser()
 
-			this.server = net
-				.createServer((socket) => {
-					clients++
-					if (!this.connected.value) this.connected.next(true)
-
-					//TCP can split a message at any point, so each connection keeps its own unfinished one
-					const parser = new ContributionTallyFrameParser()
-
-					socket.on('data', (data: Buffer) => {
-						this.processCTPData(data, parser)
-					})
-
-					//'close' always follows, so only log here
-					socket.on('error', (error) => {
-						logger(`Contribution Tally Source: TCP Error: ${error}`, 'error')
-					})
-
-					socket.on('close', () => {
-						clients--
-						if (clients === 0) this.connected.next(false)
-					})
+				socket.on('data', (data: Buffer) => {
+					this.processCTPData(data, parser)
 				})
-				.on('error', (error) => {
-					logger(`Contribution Tally Source: TCP Server Error: ${error}`, 'error')
-				})
-				.listen(port, () => {
-					this.connected.next(true)
-				})
+			})
 		}
 	}
 

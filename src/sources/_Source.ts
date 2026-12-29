@@ -1,5 +1,6 @@
 import { currentConfig } from '../_helpers/config'
 import { EventEmitter } from 'events'
+import net from 'net'
 import { BehaviorSubject } from 'rxjs'
 import { logger } from '..'
 import { Address } from '../_models/Address'
@@ -103,6 +104,35 @@ export class TallyInput extends EventEmitter {
 		this.tryReconnecting = false
 	}
 	public reconnect(): void {}
+
+	//Connected once listening, then disconnected only when the last client closes.
+	protected listenTCP(port: number, onClient: (socket: net.Socket) => void): net.Server {
+		let clients = 0
+
+		return net
+			.createServer((socket) => {
+				clients++
+				if (!this.connected.value) this.connected.next(true)
+
+				//'close' always follows, so only log here
+				socket.on('error', (error) => {
+					logger(`Source: ${this.source.name} TCP Error: ${error}`, 'error')
+				})
+
+				socket.on('close', () => {
+					clients--
+					if (clients === 0) this.connected.next(false)
+				})
+
+				onClient(socket)
+			})
+			.on('error', (error) => {
+				logger(`Source: ${this.source.name} TCP Server Error: ${error}`, 'error')
+			})
+			.listen(port, () => {
+				this.connected.next(true)
+			})
+	}
 
 	protected addAddress(label: string, address: string) {
 		//the address is the unique key, so never add it twice: some source types (like vMix) call this
