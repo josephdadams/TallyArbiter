@@ -5,7 +5,6 @@ import { Source } from '../_models/Source'
 import { TallyInputConfigField } from '../_types/TallyInputConfigField'
 import { TallyInput } from './_Source'
 import TSLUMD from 'tsl-umd'
-import net from 'net'
 import dgram from 'dgram'
 import { jspack } from 'jspack'
 
@@ -56,75 +55,67 @@ export class TSL3TCPSource extends TallyInput {
 
 		UsePort(port, this.source.id)
 
-		this.server = net
-			.createServer((socket) => {
-				socket.on('data', (data) => {
-					//split data up delimiter
+		this.server = this.listenTCP(port, (socket) => {
+			socket.on('data', (data) => {
+				//split data up delimiter
 
-					var messages = []
-					var len = data.length
-					var i = 0
-					let chunkSize = 18
+				var messages = []
+				var len = data.length
+				var i = 0
+				let chunkSize = 18
 
-					while (i < len) {
-						messages.push(data.slice(i, (i += chunkSize)))
+				while (i < len) {
+					messages.push(data.slice(i, (i += chunkSize)))
+				}
+
+				function getBits(byte) {
+					let bits = []
+
+					// Loop through each bit position
+					for (let i = 7; i >= 0; i--) {
+						// Shift the bits to the right to isolate the current bit
+						let bit = (byte >> i) & 1
+
+						// Add the bit to the array
+						bits.push(bit)
 					}
 
-					function getBits(byte) {
-						let bits = []
+					return bits
+				}
 
-						// Loop through each bit position
-						for (let i = 7; i >= 0; i--) {
-							// Shift the bits to the right to isolate the current bit
-							let bit = (byte >> i) & 1
+				//parse each message
+				for (let buf of messages) {
+					//get the control byte
+					let controlByte = buf.readUInt8(1)
+					let bits = getBits(controlByte)
 
-							// Add the bit to the array
-							bits.push(bit)
-						}
+					//parse the data
+					let address = buf.readUInt8(0) - 0x80
+					let brightness = bits[2] + bits[1]
+					let tally4 = bits[4]
+					let tally3 = bits[5]
+					let tally2 = bits[6]
+					let tally1 = bits[7]
 
-						return bits
+					let label = buf.toString('utf8', 2).trim()
+
+					this.renameAddress(address.toString(), address.toString(), label)
+
+					const busses = []
+					if (tally1) {
+						busses.push('preview')
 					}
-
-					//parse each message
-					for (let buf of messages) {
-						//get the control byte
-						let controlByte = buf.readUInt8(1)
-						let bits = getBits(controlByte)
-
-						//parse the data
-						let address = buf.readUInt8(0) - 0x80
-						let brightness = bits[2] + bits[1]
-						let tally4 = bits[4]
-						let tally3 = bits[5]
-						let tally2 = bits[6]
-						let tally1 = bits[7]
-
-						let label = buf.toString('utf8', 2).trim()
-
-						this.renameAddress(address.toString(), address.toString(), label)
-
-						const busses = []
-						if (tally1) {
-							busses.push('preview')
-						}
-						if (tally2) {
-							busses.push('program')
-						}
-						//add support here for tally3 and tally4
-
-						this.setBussesForAddress(address.toString(), busses)
-						//this.sendIndividualTallyData(address.toString(), busses);
-						this.sendTallyData()
+					if (tally2) {
+						busses.push('program')
 					}
-				})
+					//add support here for tally3 and tally4
 
-				socket.on('close', () => {
-					this.connected.next(false)
-				})
+					this.setBussesForAddress(address.toString(), busses)
+					//this.sendIndividualTallyData(address.toString(), busses);
+					this.sendTallyData()
+				}
 			})
-			.listen(port, () => {
-				this.connected.next(true)
-			})
+		})
 	}
 
 	public exit(): void {
@@ -277,19 +268,11 @@ export class TSL5TCPSource extends TSL5Base {
 		let port = source.data.port
 
 		UsePort(port, this.source.id)
-		this.server = net
-			.createServer((socket) => {
-				socket.on('data', (data) => {
-					this.processTSL5Tally(data)
-				})
-
-				socket.on('close', () => {
-					this.connected.next(false)
-				})
+		this.server = this.listenTCP(port, (socket) => {
+			socket.on('data', (data) => {
+				this.processTSL5Tally(data)
 			})
-			.listen(port, () => {
-				this.connected.next(true)
-			})
+		})
 	}
 
 	public exit(): void {
