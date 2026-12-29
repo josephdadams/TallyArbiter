@@ -69,6 +69,8 @@ Source addresses are the input number. Alongside Preview and Program, this sourc
 
 It's an older protocol sir, but it checks out. Any Grass Valley switcher that uses this protocol. Choose whether the data is arriving via TCP or UDP, and the port you are sending data on.
 
+Outputs 1 to 8 light the Aux 1 to Aux 8 busses. Outputs 9 and up all light the first aux bus in your bus options, which is Aux 1 by default.
+
 ## Grass Valley K-Frame Ethernet Tally (experimental)
 
 For Grass Valley K-Frame switchers, using the GV Ethernet Tally Protocol (ETP). Tally Arbiter connects to the frame, so the frame must be set up to send Ethernet tally to the IP address of the Tally Arbiter server.
@@ -185,6 +187,8 @@ You will need the IP address of the Ross Carbonite switcher. Your Carbonite must
 ## Ross Vision (through Contrib Tally)
 
 Some of Ross's older Vision models use the Contribution Tally protocol instead of TSL.
+
+The **PGM** and **Clean** outputs light the Program bus and **PVW** lights Preview. Aux 1:1 to 1:8 light the Aux 1 to Aux 8 busses. All other auxes light the first aux bus in your bus options, which is Aux 1 by default.
 
 ## Sony XVS / MLS-X1 Serial Tally (experimental)
 
