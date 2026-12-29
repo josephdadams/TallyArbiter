@@ -4,6 +4,7 @@ import net from 'net'
 import { BehaviorSubject } from 'rxjs'
 import { logger } from '..'
 import { Address } from '../_models/Address'
+import { DeviceSource } from '../_models/DeviceSource'
 import { Source } from '../_models/Source'
 import { AddressTallyData } from '../_models/TallyData'
 
@@ -302,6 +303,18 @@ export class TallyInput extends EventEmitter {
 			snapshot[address] = Array.isArray(busses) ? [...busses] : []
 		}
 		return snapshot
+	}
+
+	/**
+	 * The busses one device source is on, or undefined if its address is unknown.
+	 * Override it in source types that offer a bus picker, where device sources
+	 * on the same address can follow different switcher busses.
+	 */
+	public getBussesForDeviceSource(
+		deviceSource: Pick<DeviceSource, 'address' | 'bus'>,
+		addressTallyData: AddressTallyData = this.getCurrentTallyData(),
+	): string[] | undefined {
+		return addressTallyData[deviceSource.address]
 	}
 
 	protected sendTallyData() {
