@@ -91,6 +91,9 @@ int actualPriority = 0;
 bool networkConnected = false;
 int currentScreen = 0;        //0 = Tally Screen, 1 = Settings Screen
 
+// Set by the server. Stays true with a server that does not have the setting.
+bool reassignAnimationEnabled = true;
+
 void espDelay(int ms) {
   esp_sleep_enable_timer_wakeup(ms * 1000);
   esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
@@ -344,6 +347,7 @@ void socket_event(socketIOmessageType_t type, uint8_t * payload, size_t length) 
       if (type == "bus_options") BusOptions = JSON.parse(content);
       if (type == "reassign") socket_Reassign(content);
       if (type == "flash") socket_Flash();
+      if (type == "reassign_animation_enabled") reassignAnimationEnabled = (content != "false");
       if (type == "messaging") socket_Messaging(content);
 
       if (type == "deviceId") {
@@ -375,12 +379,23 @@ void socket_Disconnected() {
   logger("Disconnected from   TallyArbiter!", "info");
 }
 
+// The full MAC address, read from efuse so it is the same on every boot. The server
+// uses it to recognise this listener when it reconnects.
+String getInternalId() {
+  uint64_t efuseMac = ESP.getEfuseMac();
+  char internalId[13];
+  snprintf(internalId, sizeof(internalId), "%02X%02X%02X%02X%02X%02X",
+           (uint8_t)efuseMac, (uint8_t)(efuseMac >> 8), (uint8_t)(efuseMac >> 16),
+           (uint8_t)(efuseMac >> 24), (uint8_t)(efuseMac >> 32), (uint8_t)(efuseMac >> 40));
+  return String(internalId);
+}
+
 void socket_Connected(const char * payload, size_t length) {
   logger("Connected to Tally Arbiter server.", "info");
   logger("DeviceId: " + DeviceId, "info-quiet");
   digitalWrite(led_blue, LOW);
   tft.fillScreen(TFT_BLACK);
-  String deviceObj = "{\"deviceId\": \"" + DeviceId + "\", \"listenerType\": \"" + listenerDeviceName.c_str() + "\", \"canBeReassigned\": true, \"canBeFlashed\": true, \"supportsChat\": true }";
+  String deviceObj = "{\"deviceId\": \"" + DeviceId + "\", \"internalId\": \"" + getInternalId() + "\", \"listenerType\": \"" + listenerDeviceName.c_str() + "\", \"canBeReassigned\": true, \"canBeFlashed\": true, \"supportsChat\": true }";
   char charDeviceObj[1024];
   strcpy(charDeviceObj, deviceObj.c_str());
   ws_emit("listenerclient_connect", charDeviceObj);
@@ -440,22 +455,36 @@ void socket_Reassign(String payload) {
   //socket.emit("listener_reassign_object", charReassignObj);
   ws_emit("listener_reassign_object", charReassignObj);
   ws_emit("devices");
-  tft.fillScreen(TFT_WHITE);
-  digitalWrite(led_blue, HIGH);
-  delay(200);
-  tft.fillScreen(TFT_BLACK);
-  digitalWrite(led_blue, LOW);
-  delay(200);
-  tft.fillScreen(TFT_WHITE);
-  digitalWrite(led_blue, HIGH);
-  delay(200);
-  tft.fillScreen(TFT_BLACK);
-  digitalWrite(led_blue, LOW);
+  if (reassignAnimationEnabled) {
+    tft.fillScreen(TFT_WHITE);
+    digitalWrite(led_blue, HIGH);
+    delay(200);
+    tft.fillScreen(TFT_BLACK);
+    digitalWrite(led_blue, LOW);
+    delay(200);
+    tft.fillScreen(TFT_WHITE);
+    digitalWrite(led_blue, HIGH);
+    delay(200);
+    tft.fillScreen(TFT_BLACK);
+    digitalWrite(led_blue, LOW);
+  }
   DeviceId = newDeviceId;
   preferences.begin("tally-arbiter", false);
   preferences.putString("deviceid", newDeviceId);
   preferences.end();
+
+  // Forget the previous device's tally and force a repaint, or the screen would stay
+  // as the animation left it when the new device is on the same bus
+  actualType = "";
+  actualColor = "";
+  actualPriority = 0;
+  prevType = "socket_Reassign";
   SetDeviceName();
+
+  // evaluateMode() leaves the settings screen alone, so redraw it over the animation
+  if (currentScreen == 1 && reassignAnimationEnabled) {
+    showSettings();
+  }
 }
 
 void socket_Messaging(String payload) {
@@ -476,7 +505,8 @@ void socket_Messaging(String payload) {
 void processTallyData() {
   bool typeChanged = false;
   for (int i = 0; i < DeviceStates.length(); i++) {
-    if (DeviceStates[i]["sources"].length() > 0) {
+    // After a reassignment the server sends the state of every device, not only this one
+    if (JSON.stringify(DeviceStates[i]["deviceId"]) == "\"" + DeviceId + "\"" && DeviceStates[i]["sources"].length() > 0) {
       typeChanged = true;
       actualType = getBusTypeById(JSON.stringify(DeviceStates[i]["busId"]));
       actualColor = getBusColorById(JSON.stringify(DeviceStates[i]["busId"]));

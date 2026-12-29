@@ -32,6 +32,10 @@ export interface Config {
 	//so only an explicit `false` disables it (see isUpdateCheckEnabled in
 	//_helpers/updateCheck.ts)
 	update_check_enabled?: boolean
+	//whether listener clients animate when reassigned. absent in configs written before
+	//this option existed, so only an explicit `false` disables it (see
+	//isReassignAnimationEnabled in _helpers/reassignAnimation.ts)
+	reassign_animation_enabled?: boolean
 	remoteErrorReporting: boolean
 	mqtt?: ConfigMQTT
 }

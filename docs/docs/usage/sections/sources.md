@@ -10,6 +10,7 @@ The following source types are supported:
 
 - Analog Way Livecore Image Processors
 - Analog Way LivePremier / Aquilon
+- AVMATRIX PVS0403U / PVS0402U (experimental)
 - Blackmagic ATEM
 - Blackmagic VideoHub
 - DataVideo IP (DVIP)
@@ -22,6 +23,7 @@ The following source types are supported:
 - Osee GoStream (experimental)
 - Panasonic AV-HS410
 - Pixelhue Q8
+- RGBlink mini / Feelworld LivePro L1 (experimental)
 - Riedel SimplyLive
 - Roland Smart Tally
 - Roland VR-50HD-MKII
@@ -48,6 +50,18 @@ For LivePremier and Aquilon processors (the AWJ platform), running firmware 6.1.
 Program and preview tally are read directly from each input's on-air state, which the device already unions across every screen and aux, so any input routed to program or preview on any output will tally. Note that this reflects routing rather than on-screen visibility: an input assigned to a layer that is currently hidden (for example at zero opacity) still reports as on program or preview, matching what the device's own Web RCS shows.
 
 The device only pushes tally changes, not a snapshot on connect, so an input that is already on program or preview when Tally Arbiter connects will tally on its next program or preview change.
+
+## AVMATRIX PVS0403U / PVS0402U (experimental)
+
+For AVMATRIX PVS0403U and PVS0402U switchers. AVMATRIX's SHARK models use a different protocol and are not supported.
+
+This source is **experimental and has not been tested against a real switcher**. If you have one, please [open an issue](https://github.com/josephdadams/TallyArbiter/issues) to report whether it works, and include the model and the firmware version.
+
+You will need the IP address of the switcher. The switcher always replies to UDP port 19522, so that port must be allowed through the firewall of the Tally Arbiter computer and not be in use by other software there. AVMATRIX's own control software and Companion's AVMATRIX module both use it, so run those on a different computer. You can add more than one of these switchers; they share the port.
+
+Source addresses are `1` to `4` for IN1 to IN4, and `5` for the pattern generator. An input also tallies while it is used in a picture-in-picture, a POP or a key that is on air or in preview. For luma keys and the DSK that is the fill source, not the key source.
+
+During a transition, the incoming input stays on preview until the switcher reports it on program.
 
 ## Blackmagic ATEM
 
@@ -166,6 +180,16 @@ Leave **Screens** blank to follow every screen, or list the screens that should 
 During a fade, both the outgoing and the incoming inputs are reported on program for as long as the transition lasts. An input fading in is on screen from the moment the fade begins, so its tally lights then rather than when the fade finishes, and an input fading out keeps its tally until the fade is complete. A cut has no such window and takes effect immediately.
 
 Tally reflects whether a layer is enabled rather than whether it is ultimately visible, so an input on an enabled layer that happens to sit behind another layer still reports as on program.
+
+## RGBlink mini / Feelworld LivePro L1 (experimental)
+
+For RGBlink mini switchers and the Feelworld LivePro L1, which uses the same protocol. Other RGBlink mini and Feelworld L models may work too.
+
+This source is **experimental and has not been tested against a real switcher**. If you have one, please [open an issue](https://github.com/josephdadams/TallyArbiter/issues) to report whether it works, and include the model and the firmware version.
+
+You will need the IP address of the switcher, which must be connected to the network rather than by USB. Leave the **Port** blank unless it has been changed from 1000.
+
+Source addresses are `1` to `4`, the input numbers. Only the main program and preview inputs are reported, so the second input of a picture-in-picture does not tally.
 
 ## Riedel SimplyLive
 

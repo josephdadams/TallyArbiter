@@ -290,6 +290,11 @@ export default {
 			type: 'boolean',
 			default: true,
 		},
+		reassign_animation_enabled: {
+			description: 'Play an animation on listener clients when they are reassigned to another device',
+			type: 'boolean',
+			default: true,
+		},
 		remoteErrorReporting: {
 			description: 'Enable remote error reporting',
 			type: 'boolean',
