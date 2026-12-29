@@ -12,6 +12,21 @@ All connected listener clients are tracked and listed on **Settings > Listeners*
 
 You can "flash" a particular listener by clicking the Flash button next to it in the list. This is useful if you need to get the operator's attention or determine which listener is which. The **Device** column is a drop-down, so you can reassign a listener to a different Device at any time without touching the device itself — handy when a camera is swapped mid-show and the tally light has to follow.
 
+## Listener IDs
+
+Other software can refer to a listener by its ID; a Companion button that flashes one particular tally light is an example. The ESP32, M5 and TTGO listeners send the server their MAC address when they connect, so they keep the same ID when they are power cycled, get a new IP address or are assigned to another Device. This needs up-to-date firmware on the listener. The relay and GPO listeners keep theirs too. A listener that does not identify itself this way keeps its ID only if it comes back within an hour with the same Device, type and IP address.
+
+- After a power cut, a listener can appear twice for about 10 seconds while the server checks that its old connection is dead. It then goes back to its old ID.
+- IDs are not saved, so restarting the Tally Arbiter server gives every listener a new one.
+- Two listeners that identify themselves identically, such as two Raspberry Pis made from the same SD card image, are listed separately while both are connected, but can swap IDs when they reconnect. Give each its own `clientUUID` to avoid that.
+- Listeners are not authenticated. A client on your network that copies a listener's identity cannot take the ID of one that is connected, but it can take over the ID of one that is offline.
+
+## Turning off the reassign animation
+
+ESP32, M5 and TTGO listeners flash when they are reassigned to another Device. If you reassign listeners during a show, switch off **Animate Listeners When Reassigned** under **Settings > Listeners**. The change applies immediately to every connected listener whose firmware supports the setting; older firmware keeps animating, and so do the blink(1) and Blinkt! listeners. The **Flash** button works either way.
+
+This is stored in `config.json` as `reassign_animation_enabled`. A config file without it is treated as on.
+
 ## Using a web page for tally output
 
 Navigate to `/tally` on the Tally Arbiter server in your browser and select a Device from the list.

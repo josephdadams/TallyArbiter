@@ -156,6 +156,7 @@ export class ConfigTabComponent implements OnDestroy {
 			],
 			externalAddress: 'http://0.0.0.0:4455/#/tally',
 			chat_enabled: true,
+			reassign_animation_enabled: true,
 			remoteErrorReporting: false,
 			uuid: '',
 			mqtt: {

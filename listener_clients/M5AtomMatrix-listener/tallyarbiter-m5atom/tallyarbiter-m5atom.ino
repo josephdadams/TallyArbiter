@@ -83,6 +83,9 @@ bool isReconnecting = false;
 // General Variables
 bool networkConnected = false;
 
+// Set by the server. Stays true with a server that does not have the setting.
+bool reassignAnimationEnabled = true;
+
 #if TALLY_EXTRA_OUTPUT
 const int led_program = 33; // Led for program on pin G33 - if TALLY_EXTRA_OUTPUT set to true at top of file
 const int led_preview = 23; // Led for preview on pin G23 - if TALLY_EXTRA_OUTPUT set to true at top of file
@@ -521,6 +524,7 @@ void socket_event(socketIOmessageType_t type, uint8_t * payload, size_t length) 
       if (eventType == "devices") socket_Devices(eventContent);
       if (eventType == "device_states") socket_DeviceStates(eventContent);
       if (eventType == "flash") socket_Flash();
+      if (eventType == "reassign_animation_enabled") reassignAnimationEnabled = (eventContent != "false");
       if (eventType == "reassign") socket_Reassign(eventContent);
 
       break;
@@ -554,23 +558,25 @@ void socket_Reassign(String payload) {
   digitalWrite(led_aux, LOW);
   #endif
 
-  // Flash 2 times
-  // The following section prevents service of incoming WebSocket packets.
-  // If an issue shorten the delays to 80-120 ms.
-  drawNumber(icons[1], alloffcolor);
-  delay(200);
-  drawNumber(icons[4], readycolor);
-  delay(300);
-  drawNumber(icons[1], alloffcolor);
-  delay(200);
-  drawNumber(icons[5], readycolor);
-  delay(300);
-  drawNumber(icons[1], alloffcolor);
-  delay(200);
-  drawNumber(icons[6], readycolor);
-  delay(300);
-  drawNumber(icons[1], alloffcolor);
-  delay(200);
+  if (reassignAnimationEnabled) {
+    // Flash 2 times
+    // The following section prevents service of incoming WebSocket packets.
+    // If an issue shorten the delays to 80-120 ms.
+    drawNumber(icons[1], alloffcolor);
+    delay(200);
+    drawNumber(icons[4], readycolor);
+    delay(300);
+    drawNumber(icons[1], alloffcolor);
+    delay(200);
+    drawNumber(icons[5], readycolor);
+    delay(300);
+    drawNumber(icons[1], alloffcolor);
+    delay(200);
+    drawNumber(icons[6], readycolor);
+    delay(300);
+    drawNumber(icons[1], alloffcolor);
+    delay(200);
+  }
 
   logger("newDeviceId: " + newDeviceId, "info-quiet");
   DeviceId = newDeviceId;
@@ -610,12 +616,23 @@ void socket_Flash() {
   evaluateMode();
 }
 
+// The full MAC address, read from efuse so it is the same on every boot. The server
+// uses it to recognise this listener when it reconnects.
+String getInternalId() {
+  uint64_t efuseMac = ESP.getEfuseMac();
+  char internalId[13];
+  snprintf(internalId, sizeof(internalId), "%02X%02X%02X%02X%02X%02X",
+           (uint8_t)efuseMac, (uint8_t)(efuseMac >> 8), (uint8_t)(efuseMac >> 16),
+           (uint8_t)(efuseMac >> 24), (uint8_t)(efuseMac >> 32), (uint8_t)(efuseMac >> 40));
+  return String(internalId);
+}
+
 void socket_Connected(const char * payload, size_t length) {
   logger("---------------------------------", "info-quiet");
   logger("Connected to Tally Arbiter host: " + String(tallyarbiter_host), "info-quiet");
   logger("DeviceId = " + DeviceId, "info-quiet");
   isReconnecting = false;
-  String deviceObj = "{\"deviceId\": \"" + DeviceId + "\", \"listenerType\": \"" + listenerDeviceName + "\", \"canBeReassigned\": true, \"canBeFlashed\": true, \"supportsChat\": false }";
+  String deviceObj = "{\"deviceId\": \"" + DeviceId + "\", \"internalId\": \"" + getInternalId() + "\", \"listenerType\": \"" + listenerDeviceName + "\", \"canBeReassigned\": true, \"canBeFlashed\": true, \"supportsChat\": false }";
   char charDeviceObj[1024];
   strcpy(charDeviceObj, deviceObj.c_str());
   ws_emit("listenerclient_connect", charDeviceObj);
