@@ -1,6 +1,8 @@
-import { device_sources, logger } from '..'
+import { device_sources } from '..'
+import { currentConfig } from '../_helpers/config'
 import { RegisterTallyInput } from '../_decorators/RegisterTallyInput.decorator'
 import { FreePort, UsePort } from '../_decorators/UsesPort.decorator'
+import { DeviceSource } from '../_models/DeviceSource'
 import { Source } from '../_models/Source'
 import { TallyInputConfigField } from '../_types/TallyInputConfigField'
 import { TallyInput } from './_Source'
@@ -449,58 +451,26 @@ export class RossCarboniteSource extends TallyInput {
 		}
 	}
 
+	private getBusTypesForDeviceSource(deviceSource: Pick<DeviceSource, 'address' | 'bus'>): string[] {
+		const tallyBusses =
+			this.tallydata_RossCarbonite.find(({ address }) => address === deviceSource.address)?.busses || []
+		const types = RossSwitcherBusAddresses[this.source.sourceTypeId]
+			.filter((obj) => obj.bus === deviceSource.bus && tallyBusses.includes(obj.address))
+			.map((obj) => obj.type)
+		return [...new Set<string>(types)]
+	}
+
+	public getBussesForDeviceSource(deviceSource: Pick<DeviceSource, 'address' | 'bus'>): string[] {
+		return this.getBusTypesForDeviceSource(deviceSource)
+			.map((type) => currentConfig.bus_options.find((obj) => obj.type === type)?.id)
+			.filter((busId) => busId !== undefined)
+	}
+
 	private updateRossCarboniteTallyData(address) {
-		//build a new TSL tally obj based on this address and whatever busses it might be in
-		let inPreview = false
-		let inProgram = false
-
-		let found = false
-
-		for (let i = 0; i < device_sources.length; i++) {
-			if (device_sources[i].sourceId !== this.source.id) {
-				continue
-			}
-			inPreview = false
-			inProgram = false
-			if (device_sources[i].address === address) {
-				//this device_source has this address in it, so let's loop through the tallydata_carbonite array
-				//   and find all the busses that match this address
-				const tallyEntry = this.tallydata_RossCarbonite.find(({ address }) => address === device_sources[i].address)
-				if (!tallyEntry) {
-					logger(
-						`RossCarbonite: No tally data found for address ${device_sources[i].address}; skipping update.`,
-						'error',
-					)
-					continue
-				}
-				let busses = tallyEntry.busses
-
-				for (let j = 0; j < busses.length; j++) {
-					let bus = RossSwitcherBusAddresses[this.source.sourceTypeId].find(
-						(busAddress) => busAddress.address === busses[j],
-					)
-					if (bus) {
-						//if bus is undefined, it's not a bus we monitor anyways
-						if (bus.bus === device_sources[i].bus) {
-							if (bus.type === 'preview') {
-								inPreview = true
-							} else if (bus.type === 'program') {
-								inProgram = true
-							}
-						}
-					}
-				}
-
-				const b = []
-				if (inPreview) {
-					b.push('preview')
-				}
-				if (inProgram) {
-					b.push('program')
-				}
-				this.setBussesForAddress(address, b)
-			}
-		}
+		const types = device_sources
+			.filter((obj) => obj.sourceId === this.source.id && obj.address === address)
+			.flatMap((obj) => this.getBusTypesForDeviceSource(obj))
+		this.setBussesForAddress(address, [...new Set(types)])
 		this.sendTallyData()
 	}
 

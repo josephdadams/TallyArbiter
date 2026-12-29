@@ -3,6 +3,7 @@ import { currentConfig } from '../_helpers/config'
 import { ContributionTallyFrame, ContributionTallyFrameParser } from '../_helpers/contributionTallyFrames'
 import { RegisterTallyInput } from '../_decorators/RegisterTallyInput.decorator'
 import { FreePort, UsePort } from '../_decorators/UsesPort.decorator'
+import { DeviceSource } from '../_models/DeviceSource'
 import { Source } from '../_models/Source'
 import { TallyInputConfigField } from '../_types/TallyInputConfigField'
 import { TallyInput } from './_Source'
@@ -812,6 +813,12 @@ export class CTPSource extends TallyInput {
 	private removeTally(address: string, bus: string, busId: string) {
 		this.CTPtallydata = this.CTPtallydata.filter(
 			(obj) => !(obj.address === address && obj.bus === bus && obj.busId === busId),
+		)
+	}
+
+	public getBussesForDeviceSource(deviceSource: Pick<DeviceSource, 'address' | 'bus'>): string[] {
+		return this.CTPtallydata.filter((obj) => obj.address === deviceSource.address && obj.bus === deviceSource.bus).map(
+			(obj) => obj.busId,
 		)
 	}
 

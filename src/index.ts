@@ -1487,14 +1487,7 @@ function getDeviceStates(deviceId?: string): DeviceState[] {
 						return {
 							busId: b.id,
 							deviceId: d.id,
-							sources: deviceSources
-								.filter(
-									(s) =>
-										Object.entries(SourceClients[s.sourceId]?.tally?.value || [])
-											.filter(([address, busses]) => address == s.address)
-											.findIndex(([address, busses]: [string, string[]]) => busses.includes(b.id)) !== -1,
-								)
-								.map((s) => s.id),
+							sources: deviceSources.filter((s) => currentSourceTallyData[s.id]?.includes(b.id)).map((s) => s.id),
 						}
 					} else {
 						return {
@@ -1507,14 +1500,7 @@ function getDeviceStates(deviceId?: string): DeviceState[] {
 					return {
 						busId: b.id,
 						deviceId: d.id,
-						sources: deviceSources
-							.filter(
-								(s) =>
-									Object.entries(SourceClients[s.sourceId]?.tally?.value || [])
-										.filter(([address, busses]) => address == s.address)
-										.findIndex(([address, busses]: [string, string[]]) => busses.includes(b.id)) !== -1,
-							)
-							.map((s) => s.id),
+						sources: deviceSources.filter((s) => currentSourceTallyData[s.id]?.includes(b.id)).map((s) => s.id),
 					}
 				}
 			}),
@@ -1875,7 +1861,12 @@ function initializeSource(source: Source): TallyInput {
 		}
 	})
 	sourceClient.tally.subscribe((tallyDataWithAddresses: AddressTallyData) => {
-		const tallyData = mapTallyToDeviceSources(source.id, tallyDataWithAddresses, device_sources)
+		const tallyData = mapTallyToDeviceSources(
+			source.id,
+			tallyDataWithAddresses,
+			device_sources,
+			(deviceSource, addressTallyData) => sourceClient.getBussesForDeviceSource(deviceSource, addressTallyData),
+		)
 		//console.log('tallyData', tallyData);
 		SendCloudSourceTallyData(source.id, tallyData)
 		processSourceTallyData(source.id, tallyData)
@@ -2610,7 +2601,7 @@ function TallyArbiter_Duplicate_Device(obj: Manage): ManageResponse {
 // getCurrentTallyData() already returns per-address copies: the cache must not alias arrays a
 // source mutates in place, and that holds here regardless of what the accessor promises.
 function SeedSourceTallyDataForDeviceSource(deviceSource: DeviceSource) {
-	const busses = SourceClients[deviceSource.sourceId]?.getCurrentTallyData()?.[deviceSource.address]
+	const busses = SourceClients[deviceSource.sourceId]?.getBussesForDeviceSource(deviceSource)
 	if (Array.isArray(busses)) {
 		currentSourceTallyData[deviceSource.id] = [...busses]
 	} else {
