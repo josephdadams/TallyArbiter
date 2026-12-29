@@ -1,5 +1,6 @@
 import { device_sources, logger } from '..'
 import { currentConfig } from '../_helpers/config'
+import { ContributionTallyFrame, ContributionTallyFrameParser } from '../_helpers/contributionTallyFrames'
 import { RegisterTallyInput } from '../_decorators/RegisterTallyInput.decorator'
 import { FreePort, UsePort } from '../_decorators/UsesPort.decorator'
 import { Source } from '../_models/Source'
@@ -8,6 +9,9 @@ import { TallyInput } from './_Source'
 import net from 'net'
 import dgram from 'dgram'
 
+// busId is the bus option an output lights: either its id, or a bus type ('program', 'preview' or
+// 'aux') to use the first bus option of that type. Outputs without a busId use 'aux', because there
+// are more of them than there are aux busses in the default config.
 const CTPbusses = [
 	{ address: '1', bus: 'me1', name: 'ME 1', type: 'me' },
 	{ address: '2', bus: 'me2', name: 'ME 2', type: 'me' },
@@ -21,7 +25,7 @@ const CTPbusses = [
 	{ address: '6', bus: 'output6', name: 'Output 6', type: 'aux', busId: 'e2c2e192' }, //aux 6
 	{ address: '7', bus: 'output7', name: 'Output 7', type: 'aux', busId: '734f7395' }, //aux 7
 	{ address: '8', bus: 'output8', name: 'Output 8', type: 'aux', busId: '3011d34a' }, //aux 8
-	{ address: '9', bus: 'output9', name: 'Output 9', type: 'aux', busId: 'f3b3b3b3' }, //aux 9
+	{ address: '9', bus: 'output9', name: 'Output 9', type: 'aux' },
 	{ address: '10', bus: 'output10', name: 'Output 10', type: 'aux' },
 	{ address: '11', bus: 'output11', name: 'Output 11', type: 'aux' },
 	{ address: '12', bus: 'output12', name: 'Output 12', type: 'aux' },
@@ -72,9 +76,9 @@ const CTPbussesRossVision = [
 	{ address: '2', bus: 'output2', name: 'Aux 1:2', type: 'aux', busId: '0449b0c7' }, //aux 2
 	{ address: '3', bus: 'output3', name: 'Aux 1:3', type: 'aux', busId: '5d94f273' }, //aux 3
 	{ address: '4', bus: 'output4', name: 'Aux 1:4', type: 'aux', busId: '77ffb605' }, //aux 4
-	{ address: '5', bus: 'output5', name: 'PGM', type: 'aux' },
-	{ address: '6', bus: 'output6', name: 'PVW', type: 'aux' },
-	{ address: '7', bus: 'output7', name: 'Clean', type: 'aux' },
+	{ address: '5', bus: 'output5', name: 'PGM', type: 'aux', busId: 'program' },
+	{ address: '6', bus: 'output6', name: 'PVW', type: 'aux', busId: 'preview' },
+	{ address: '7', bus: 'output7', name: 'Clean', type: 'aux', busId: 'program' }, //clean feed of the program output
 	{ address: '8', bus: 'output8', name: 'Aux 1:5', type: 'aux', busId: '09d4975d' }, //aux 5
 	{ address: '9', bus: 'output9', name: 'Aux 1:6', type: 'aux', busId: 'e2c2e192' }, //aux 6
 	{ address: '10', bus: 'output10', name: 'Aux 1:7', type: 'aux', busId: '734f7395' }, //aux 7
@@ -160,7 +164,7 @@ export class CTPSource extends TallyInput {
 			this.server = dgram.createSocket({ type: 'udp4', reuseAddr: true })
 
 			this.server.on('message', (data) => {
-				this.processCTPData(data)
+				this.processCTPData(data, new ContributionTallyFrameParser())
 			})
 
 			this.server.on('listening', () => {
@@ -178,12 +182,15 @@ export class CTPSource extends TallyInput {
 		} else {
 			this.server = net
 				.createServer((socket) => {
+					//TCP can split a message at any point, so each connection keeps its own unfinished one
+					const parser = new ContributionTallyFrameParser()
+
 					socket.on('connect', () => {
 						this.connected.next(true) //set connected to true when a connection is made
 					})
 
 					socket.on('data', (data: Buffer) => {
-						this.processCTPData(data)
+						this.processCTPData(data, parser)
 					})
 
 					socket.on('close', () => {
@@ -196,11 +203,14 @@ export class CTPSource extends TallyInput {
 		}
 	}
 
-	private processCTPData(data: Buffer) {
+	private processCTPData(data: Buffer, parser: ContributionTallyFrameParser) {
 		try {
-			const sections = this.parseHexData(data.toString('hex'))
+			const frames = parser.push(data)
+			if (frames.length === 0) return
 
-			//parseHexData will call the various other functions (parseMEContribution, parseExternalProcContribution, etc) and return an array of objects based on the command code
+			const sections = this.parseFrames(frames)
+
+			//parseFrames will call the various other functions (parseMEContribution, parseExternalProcContribution, etc) and return an array of objects based on the command code
 
 			sections.forEach((section, index) => {
 				switch (section.commandCode) {
@@ -239,7 +249,7 @@ export class CTPSource extends TallyInput {
 		}
 	}
 
-	private parseHexData(hexData: string) {
+	private parseFrames(frames: ContributionTallyFrame[]) {
 		const commandCodeNames = {
 			0x8: 'ME Contribution',
 			0x9: 'External Proc Contribution',
@@ -251,37 +261,11 @@ export class CTPSource extends TallyInput {
 			0xf: 'Unused',
 		}
 
-		const sections = []
-		const hexArray = hexData.match(/.{1,2}/g) // Split the string into pairs of two characters
-		let currentSection = []
-		let commandCode = null
-		let instanceID = null
-
-		hexArray.forEach((byte, index) => {
-			const byteValue = parseInt(byte, 16)
-			const firstNibble = (byteValue & 0xf0) >> 4 // Command code (first half)
-			const secondNibble = byteValue & 0x0f // Instance ID (second half)
-
-			// If the byte is large, it could be a command code (and likely repeated)
-			if (byteValue > 128 && index < hexArray.length - 1 && byte === hexArray[index + 1]) {
-				// Save the current section if there is one
-				if (currentSection.length > 0) {
-					sections.push({ commandCode, instanceID, data: currentSection })
-				}
-				// Start a new section with this byte as the command code
-				commandCode = firstNibble
-				instanceID = secondNibble
-				currentSection = []
-				hexArray[index + 1] = null // Skip the next byte since it's the same
-			} else if (byte !== null) {
-				currentSection.push(byte)
-			}
-		})
-
-		// Push the last section if it exists
-		if (currentSection.length > 0) {
-			sections.push({ commandCode, instanceID, data: currentSection })
-		}
+		//the parse functions below take each byte as a hex string
+		const sections = frames.map((frame) => ({
+			...frame,
+			data: frame.data.map((byte) => byte.toString(16).padStart(2, '0')),
+		}))
 
 		return sections.map((section) => {
 			const commandName = commandCodeNames[section.commandCode] || 'Unknown Command'
@@ -758,14 +742,14 @@ export class CTPSource extends TallyInput {
 						//the me of this contribution data
 						if (deviceSourceObj.address === addressPGM) {
 							//this device_source's address matches what was in the a_source field
-							this.addTally(deviceSourceObj.address, busIdPGM)
+							this.addTally(deviceSourceObj.address, bus, busIdPGM)
 						} else {
-							this.removeTally(deviceSourceObj.address, busIdPGM)
+							this.removeTally(deviceSourceObj.address, bus, busIdPGM)
 						}
 						if (device_sources[i].address === addressPVW) {
-							this.addTally(deviceSourceObj.address, busIdPVW)
+							this.addTally(deviceSourceObj.address, bus, busIdPVW)
 						} else {
-							this.removeTally(deviceSourceObj.address, busIdPVW)
+							this.removeTally(deviceSourceObj.address, bus, busIdPVW)
 						}
 					}
 				}
@@ -774,21 +758,13 @@ export class CTPSource extends TallyInput {
 			this.checkBussesForAddress(addressPGM)
 			this.checkBussesForAddress(addressPVW)
 		} else if (tallyDataType === 'output') {
-			//we will process this similar to ME data but only as a program bus. maybe later we can add proper aux support
+			//each output lights one bus, see getOutputBusId
 			//loop through the data array, it will be 8 entries, one for each output
 			for (let i = 0; i < data.length; i++) {
 				let bus = data[i].bus
 				let address = data[i].address.toString()
 
-				let busId = ''
-
-				//find the busId for this bus by searching for the bus in the busArray
-				for (let j = 0; j < this.CTPbusArray.length; j++) {
-					if (this.CTPbusArray[j].bus === bus) {
-						busId = this.CTPbusArray[j].busId
-						break
-					}
-				}
+				let busId = this.getOutputBusId(bus)
 
 				for (let i = 0; i < device_sources.length; i++) {
 					let deviceSourceObj = device_sources[i]
@@ -798,9 +774,9 @@ export class CTPSource extends TallyInput {
 							//the output number of this contribution data
 							if (deviceSourceObj.address === address) {
 								//this device_source's address matches what was in the output/aux pgm field
-								this.addTally(deviceSourceObj.address, busId) //currently in this output
+								this.addTally(deviceSourceObj.address, bus, busId) //currently in this output
 							} else {
-								this.removeTally(deviceSourceObj.address, busId) //no longer in this output
+								this.removeTally(deviceSourceObj.address, bus, busId) //no longer in this output
 							}
 						}
 					}
@@ -811,42 +787,32 @@ export class CTPSource extends TallyInput {
 		}
 	}
 
-	private addTally(address: string, busId: string) {
-		let found = false
+	//the id of the bus option that an output lights, or undefined if there is none
+	private getOutputBusId(bus: string): string | undefined {
+		const busId = this.CTPbusArray.find((obj) => obj.bus === bus)?.busId || 'aux'
+		const busOption =
+			currentConfig.bus_options.find((obj) => obj.id === busId) ||
+			currentConfig.bus_options.find((obj) => obj.type === busId)
+		return busOption?.id
+	}
 
-		for (let i = 0; i < this.CTPtallydata.length; i++) {
-			if (this.CTPtallydata[i].address === address && this.CTPtallydata[i].busId === busId) {
-				found = true
-				break
-			}
-		}
-
-		//get the busType based on the busId
-		const busOption = currentConfig.bus_options.find((obj) => obj.id === busId)
-		if (!busOption) {
-			logger(`Contribution Tally Source: No bus_option found for busId ${busId}; skipping tally add.`, 'error')
+	//tallies are kept per switcher bus (me1, output5...) as well as per busId, because several switcher
+	//busses can light the same busId: an address leaving one of them may still be in another
+	private addTally(address: string, bus: string, busId: string) {
+		if (!currentConfig.bus_options.some((obj) => obj.id === busId)) {
+			logger(`Contribution Tally Source: No bus_option found for ${bus}; skipping tally add.`, 'error')
 			return
 		}
-		let busType = busOption.type
 
-		if (!found) {
-			//if there was not an entry in the array for this address and bus and busId
-			let tallyObj = {
-				address: address,
-				busId: busId,
-				busType: busType,
-			}
-			this.CTPtallydata.push(tallyObj)
+		if (!this.CTPtallydata.some((obj) => obj.address === address && obj.bus === bus && obj.busId === busId)) {
+			this.CTPtallydata.push({ address, bus, busId })
 		}
 	}
 
-	private removeTally(address: string, busId: string) {
-		for (let i = 0; i < this.CTPtallydata.length; i++) {
-			if (this.CTPtallydata[i].address === address && this.CTPtallydata[i].busId === busId) {
-				this.CTPtallydata.splice(i, 1)
-				break
-			}
-		}
+	private removeTally(address: string, bus: string, busId: string) {
+		this.CTPtallydata = this.CTPtallydata.filter(
+			(obj) => !(obj.address === address && obj.bus === bus && obj.busId === busId),
+		)
 	}
 
 	private checkBussesForAddress(address: string) {
