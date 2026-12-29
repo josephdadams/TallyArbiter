@@ -63,6 +63,8 @@ import { secondsToHms } from './_helpers/time'
 import { currentConfig, getConfigRedacted, readConfig, SaveConfig, replaceConfig } from './_helpers/config'
 import { validateConfig } from './_helpers/configValidator'
 import { isChatEnabled } from './_helpers/chat'
+import { isReassignAnimationEnabled } from './_helpers/reassignAnimation'
+import { findReturningClient, handOverId, isSocketAlive, recallId, rememberId } from './_helpers/listenerIdentity'
 import {
 	checkForUpdatesNow,
 	getUpdateStatus,
@@ -330,6 +332,10 @@ function initialSetup() {
 		//tally/producer pages can hide it and listener clients know not to offer it
 		socket.emit('chat_enabled', isChatEnabled(currentConfig))
 
+		//an event of its own rather than another argument on 'reassign': the Python
+		//listeners already in use would fail on an argument they do not expect
+		socket.emit('reassign_animation_enabled', isReassignAnimationEnabled(currentConfig))
+
 		//the About page renders this, and the navbar badge is on every screen, so it
 		//goes out with the connection rather than waiting to be asked for
 		socket.emit('update_status', getUpdateStatus())
@@ -526,6 +532,7 @@ function initialSetup() {
 			This is the new listener client API, all clients should connect and send a JSON object with these properties:
 			deviceId
 			internalId (string used internally in your software, passed as parameter on flash and reassign). This is optional. If you don't pass this, it will be assigned to the id used internally by TallyArbiter
+				Together with listenerType it also identifies the client, so that it keeps its id when it reconnects. Send the same pair every time, and make it unique to the client.
 			listenerType (string to be displayed)
 			canBeReassigned (bool)
 			canBeFlashed (bool)
@@ -1226,6 +1233,20 @@ function initialSetup() {
 					//tally/producer pages hide the chat UI off the back of this
 					io.emit('chat_enabled', isChatEnabled(currentConfig))
 					logger(`Chat has been ${isChatEnabled(currentConfig) ? 'enabled' : 'disabled'}.`, 'info')
+				})
+				.catch((err) => {
+					logger(err, 'error')
+				})
+		})
+
+		socket.on('reassign_animation_enabled', (value: boolean) => {
+			requireRole('settings:listeners')
+				.then((user) => {
+					currentConfig.reassign_animation_enabled = value === true
+					SaveConfig()
+					const enabled = isReassignAnimationEnabled(currentConfig)
+					io.emit('reassign_animation_enabled', enabled)
+					logger(`The listener reassign animation has been ${enabled ? 'enabled' : 'disabled'}.`, 'info')
 				})
 				.catch((err) => {
 					logger(err, 'error')
@@ -3111,7 +3132,7 @@ function GetCloudClientBySocketId(socket: string): CloudClient {
 function AddListenerClient(
 	socketId: string,
 	deviceId: string,
-	internalId: string,
+	internalId: string | undefined,
 	listenerType: string,
 	ipAddress: string,
 	datetimeConnected: number,
@@ -3119,14 +3140,18 @@ function AddListenerClient(
 	canBeFlashed = true,
 	supportsChat = false,
 ): string {
-	let id = uuidv4()
-	if (!internalId) internalId = id
+	const { match, contested } = findReturningClient(
+		listener_clients,
+		{ internalId, listenerType, deviceId, ipAddress },
+		socketId,
+	)
+	const id = match?.id || (contested.length === 0 && recallId(listenerType, internalId)) || uuidv4()
 
 	let clientObj: ListenerClient = {
 		id: id,
 		socketId: socketId,
 		deviceId: deviceId,
-		internalId: internalId,
+		internalId: internalId || id,
 		listenerType: listenerType,
 		ipAddress: ipAddress,
 		datetime_connected: datetimeConnected,
@@ -3136,34 +3161,14 @@ function AddListenerClient(
 		inactive: false,
 	}
 
-	//search through the array of existing clients, and if the deviceId, listenerType, and ipAddress are the same, it's probably the same client as before, just reconnecting
-	//so don't add it to the array as new; just target the existing clientId, update the socketId, and mark inactive=false
-
-	let found = false
-
-	for (let i = 0; i < listener_clients.length; i++) {
-		if (listener_clients[i].deviceId === clientObj.deviceId) {
-			if (listener_clients[i].listenerType === clientObj.listenerType) {
-				if (listener_clients[i].ipAddress === clientObj.ipAddress) {
-					if (listener_clients[i].inactive) {
-						//this is probably the same one
-						found = true
-						listener_clients[i].socketId = clientObj.socketId
-						listener_clients[i].internalId = clientObj.internalId
-						listener_clients[i].inactive = false
-						listener_clients[i].datetime_connected = clientObj.datetime_connected
-						listener_clients[i].canBeReassigned = clientObj.canBeReassigned
-						listener_clients[i].canBeFlashed = clientObj.canBeFlashed
-						listener_clients[i].supportsChat = clientObj.supportsChat
-						clientObj.id = listener_clients[i].id
-					}
-				}
-			}
-		}
+	if (match) {
+		clientObj = Object.assign(match, clientObj)
+	} else {
+		listener_clients.push(clientObj)
 	}
 
-	if (!found) {
-		listener_clients.push(clientObj)
+	for (const previous of contested) {
+		TakeOverIfGone(previous, clientObj)
 	}
 
 	let message = `Listener Client Connected: ${clientObj.ipAddress.replace('::ffff:', '')} (${clientObj.listenerType}) at ${new Date()}`
@@ -3177,6 +3182,36 @@ function AddListenerClient(
 	UpdateCloud('listener_clients')
 
 	return clientObj.id
+}
+
+//long enough for firmware that is blocked by one of its own animations to answer
+const LISTENER_PROBE_TIMEOUT = 10 * 1000
+const listenerProbes = new Map<string, Promise<boolean>>()
+
+//A listener that loses power comes back before the server has noticed that its old
+//connection is dead. It is listed under a new id until the old connection has been
+//checked, and takes its old id back if nothing answers there.
+async function TakeOverIfGone(previous: ListenerClient, successor: ListenerClient) {
+	const { socketId } = previous
+	const socket = io.sockets.sockets.get(socketId)
+
+	if (socket) {
+		//one check per connection: a relay listener has a client for every group on it
+		if (!listenerProbes.has(socketId)) {
+			const probe = isSocketAlive(socket, LISTENER_PROBE_TIMEOUT)
+			listenerProbes.set(socketId, probe)
+			probe.then(() => listenerProbes.delete(socketId))
+		}
+		if (await listenerProbes.get(socketId)) return
+		//marks everything on that connection inactive
+		socket.disconnect(true)
+	}
+
+	if (handOverId(listener_clients, previous, successor)) {
+		logger(`Listener Client ${successor.id} (${successor.listenerType}) is back on a new connection.`, 'info')
+		UpdateSockets('listener_clients')
+		UpdateCloud('listener_clients')
+	}
 }
 
 function UpdateListenerClients(deviceId: string) {
@@ -3222,6 +3257,7 @@ function DeleteInactiveListenerClients() {
 			if (dtNow - listener_clients[i].datetime_inactive > 1000 * 60 * 60) {
 				//1 hour
 				logger(`Inactive Client removed: ${listener_clients[i].id}`, 'info')
+				rememberId(listener_clients[i])
 				listener_clients.splice(i, 1)
 				changesMade = true
 			}

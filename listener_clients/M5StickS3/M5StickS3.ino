@@ -76,6 +76,9 @@ constexpr uint32_t TALLY_POLL_INTERVAL_MS = 250;
 uint32_t lastTallyPollMs = 0;
 bool socketConnected = false;
 
+// Set by the server. Stays true with a server that does not have the setting.
+bool reassignAnimationEnabled = true;
+
 WiFiManagerParameter *custom_taServer = nullptr;
 WiFiManagerParameter *custom_taPort = nullptr;
 
@@ -523,6 +526,8 @@ void socket_event(socketIOmessageType_t type, uint8_t *payload, size_t length) {
     socket_Reassign(eventContent);
   } else if (eventType == "flash") {
     socket_Flash();
+  } else if (eventType == "reassign_animation_enabled") {
+    reassignAnimationEnabled = (eventContent != "false");
   } else if (eventType == "deviceId") {
     // Tally Arbiter confirms the Device currently associated with this
     // listener. A new listener may initially be placed on the first configured Device;
@@ -545,6 +550,17 @@ void socket_event(socketIOmessageType_t type, uint8_t *payload, size_t length) {
   }
 }
 
+// The full MAC address, read from efuse so it is the same on every boot. The server
+// uses it to recognise this listener when it reconnects.
+String getInternalId() {
+  uint64_t efuseMac = ESP.getEfuseMac();
+  char internalId[13];
+  snprintf(internalId, sizeof(internalId), "%02X%02X%02X%02X%02X%02X",
+           (uint8_t)efuseMac, (uint8_t)(efuseMac >> 8), (uint8_t)(efuseMac >> 16),
+           (uint8_t)(efuseMac >> 24), (uint8_t)(efuseMac >> 32), (uint8_t)(efuseMac >> 40));
+  return String(internalId);
+}
+
 void socket_Connected(const char *payload, size_t length) {
   (void)payload;
   (void)length;
@@ -556,6 +572,7 @@ void socket_Connected(const char *payload, size_t length) {
   // deviceId, devices, bus_options, device_states and reassign events.
   String listenerObj =
     "{\"deviceId\":\"" + DeviceId +
+    "\",\"internalId\":\"" + getInternalId() +
     "\",\"listenerType\":\"" + listenerDeviceName +
     "\",\"canBeReassigned\":true"
     ",\"canBeFlashed\":true"
@@ -645,11 +662,13 @@ void socket_Reassign(String payload) {
   ws_emit("bus_options");
   requestDeviceState();
 
-  for (int i = 0; i < 2; ++i) {
-    M5.Display.fillScreen(TFT_RED);
-    delay(200);
-    M5.Display.fillScreen(TFT_BLACK);
-    delay(200);
+  if (reassignAnimationEnabled) {
+    for (int i = 0; i < 2; ++i) {
+      M5.Display.fillScreen(TFT_RED);
+      delay(200);
+      M5.Display.fillScreen(TFT_BLACK);
+      delay(200);
+    }
   }
 
   prevType = "__force_redraw__";
@@ -672,7 +691,9 @@ void processTallyData() {
 
   if (JSON.typeof(DeviceStates) == "array") {
     for (int i = 0; i < DeviceStates.length(); ++i) {
-      if (DeviceStates[i].hasOwnProperty("sources") &&
+      // After a reassignment the server sends the state of every device, not only this one
+      if (JSON.stringify(DeviceStates[i]["deviceId"]) == "\"" + DeviceId + "\"" &&
+          DeviceStates[i].hasOwnProperty("sources") &&
           DeviceStates[i]["sources"].length() > 0) {
 
         String busId = JSON.stringify(DeviceStates[i]["busId"]);

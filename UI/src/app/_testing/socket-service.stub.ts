@@ -39,6 +39,7 @@ export class SocketServiceStub {
 	public readonly testModeInterval = signal(1000)
 	public readonly tslclients_1secupdate = signal<boolean | undefined>(false)
 	public readonly chatEnabled = signal(true)
+	public readonly reassignAnimationEnabled = signal(true)
 	public readonly updateStatus = signal<any>({
 		enabled: true,
 		currentVersion: 'test',
@@ -96,6 +97,11 @@ export class SocketServiceStub {
 
 	public setChatEnabled(enabled: boolean) {
 		this.chatEnabled.set(enabled)
+	}
+
+	public setReassignAnimationEnabled(enabled: boolean) {
+		this.reassignAnimationEnabled.set(enabled)
+		this.socket.emit('reassign_animation_enabled', enabled)
 	}
 
 	public setTslClients1SecUpdate(enabled: boolean) {

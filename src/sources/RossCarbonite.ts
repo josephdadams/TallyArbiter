@@ -10,6 +10,8 @@ import TSLUMD from 'tsl-umd'
 import packet from 'packet'
 import net from 'net'
 
+const TSL_PACKET_LENGTH = 18 //TSL 3.1: header, control byte, 16 character label
+
 const RossCarboniteFields: TallyInputConfigField[] = [
 	{ fieldName: 'port', fieldLabel: 'Port', fieldType: 'port' },
 	{
@@ -360,12 +362,23 @@ export class RossCarboniteSource extends TallyInput {
 			UsePort(port, this.source.id)
 			this.server = net
 				.createServer((socket) => {
-					socket.on('data', (data) => {
-						parser.extract('tsl', (result) => {
-							result.label = Buffer.from(result.label).toString()
-							this.processRossCarboniteTally(result)
-						})
-						parser.parse(data)
+					let pending = Buffer.alloc(0) //bytes of a packet that has not fully arrived yet
+
+					socket.on('data', (data: Buffer) => {
+						//TCP is a stream: one read can hold several packets, or only part of one
+						pending = Buffer.concat([pending, data])
+						while (pending.length >= TSL_PACKET_LENGTH) {
+							parser.extract('tsl', (result) => {
+								result.label = Buffer.from(result.label).toString()
+								this.processRossCarboniteTally(result)
+							})
+							parser.parse(pending.subarray(0, TSL_PACKET_LENGTH))
+							pending = pending.subarray(TSL_PACKET_LENGTH)
+						}
+						//a packet starts with 0x80 + address, so any other leftover is not the start of the next one
+						if (pending.length > 0 && pending[0] < 0x80) {
+							pending = Buffer.alloc(0)
+						}
 					})
 
 					socket.on('close', () => {
@@ -437,6 +450,7 @@ export class RossCarboniteSource extends TallyInput {
 				address,
 			}
 			this.tallydata_RossCarbonite.push(tallyObj)
+			this.updateRossCarboniteTallyData(address)
 		}
 	}
 

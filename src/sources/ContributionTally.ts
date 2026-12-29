@@ -732,8 +732,8 @@ export class CTPSource extends TallyInput {
 
 			let bus = 'me' + data.ME_ID
 
-			let busIdPGM = '334e4eda' //this is the busId for the program bus as defined in default config
-			let busIdPVW = 'e393251c' //this is the busId for the preview bus as defined in default config
+			let busIdPGM = this.getBusOptionId('program')
+			let busIdPVW = this.getBusOptionId('preview')
 
 			for (let i = 0; i < device_sources.length; i++) {
 				let deviceSourceObj = device_sources[i]
@@ -759,13 +759,13 @@ export class CTPSource extends TallyInput {
 			this.checkBussesForAddress(addressPGM)
 			this.checkBussesForAddress(addressPVW)
 		} else if (tallyDataType === 'output') {
-			//each output lights one bus, see getOutputBusId
+			//each output lights one bus: its busId in the bus array, or 'aux'
 			//loop through the data array, it will be 8 entries, one for each output
 			for (let i = 0; i < data.length; i++) {
 				let bus = data[i].bus
 				let address = data[i].address.toString()
 
-				let busId = this.getOutputBusId(bus)
+				let busId = this.getBusOptionId(this.CTPbusArray.find((obj) => obj.bus === bus)?.busId || 'aux')
 
 				for (let i = 0; i < device_sources.length; i++) {
 					let deviceSourceObj = device_sources[i]
@@ -788,12 +788,11 @@ export class CTPSource extends TallyInput {
 		}
 	}
 
-	//the id of the bus option that an output lights, or undefined if there is none
-	private getOutputBusId(bus: string): string | undefined {
-		const busId = this.CTPbusArray.find((obj) => obj.bus === bus)?.busId || 'aux'
+	//the id of a bus option, given that id or a bus type ('program', 'preview' or 'aux')
+	private getBusOptionId(idOrType: string): string | undefined {
 		const busOption =
-			currentConfig.bus_options.find((obj) => obj.id === busId) ||
-			currentConfig.bus_options.find((obj) => obj.type === busId)
+			currentConfig.bus_options.find((obj) => obj.id === idOrType) ||
+			currentConfig.bus_options.find((obj) => obj.type === idOrType)
 		return busOption?.id
 	}
 

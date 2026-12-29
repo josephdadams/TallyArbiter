@@ -50,6 +50,7 @@ export const ConfigDefaults: Config = {
 	externalAddress: 'http://0.0.0.0:4455/#/tally',
 	chat_enabled: true,
 	update_check_enabled: true,
+	reassign_animation_enabled: true,
 	remoteErrorReporting: false,
 	uuid: '',
 	mqtt: {
